@@ -1,0 +1,22 @@
+{
+  "name": "Cyber Neon",
+  "background": "#090B10",
+  "background_alt": "#111622",
+  "surface": "#192235",
+  "border": "#00E5FF",
+  "text_primary": "#E6FBFF",
+  "text_secondary": "#7DD3FC",
+  "accent": "#00E5FF",
+  "accent_alt": "#FF2E93",
+  "success": "#00FFA3",
+  "warning": "#FFD166",
+  "danger": "#FF4D6D",
+  "glow_color": "#00E5FF",
+  "shadow_color": "#000000",
+  "opacity": 0.95,
+  "album_tint_strength": 0.5,
+  "font_family": "Segoe UI Variable, Segoe UI, sans-serif",
+  "font_size_sm": 11,
+  "font_size_md": 13,
+  "font_size_lg": 15
+}

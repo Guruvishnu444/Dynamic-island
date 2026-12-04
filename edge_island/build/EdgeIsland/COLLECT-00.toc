@@ -1,0 +1,1016 @@
+([('EdgeIsland.exe',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\build\\EdgeIsland\\EdgeIsland.exe',
+   'EXECUTABLE'),
+  ('PIL\\_avif.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PIL\\_avif.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('PIL\\_imaging.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PIL\\_imaging.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('PIL\\_imagingcms.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PIL\\_imagingcms.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('PIL\\_imagingtk.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PIL\\_imagingtk.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('PIL\\_webp.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PIL\\_webp.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('PySide6\\MSVCP140.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\MSVCP140.dll',
+   'BINARY'),
+  ('PySide6\\MSVCP140_1.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\MSVCP140_1.dll',
+   'BINARY'),
+  ('PySide6\\MSVCP140_2.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\MSVCP140_2.dll',
+   'BINARY'),
+  ('PySide6\\Qt6Core.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6Core.dll',
+   'BINARY'),
+  ('PySide6\\Qt6Gui.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6Gui.dll',
+   'BINARY'),
+  ('PySide6\\Qt6Network.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6Network.dll',
+   'BINARY'),
+  ('PySide6\\Qt6OpenGL.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6OpenGL.dll',
+   'BINARY'),
+  ('PySide6\\Qt6Pdf.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6Pdf.dll',
+   'BINARY'),
+  ('PySide6\\Qt6Qml.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6Qml.dll',
+   'BINARY'),
+  ('PySide6\\Qt6QmlMeta.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6QmlMeta.dll',
+   'BINARY'),
+  ('PySide6\\Qt6QmlModels.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6QmlModels.dll',
+   'BINARY'),
+  ('PySide6\\Qt6QmlWorkerScript.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6QmlWorkerScript.dll',
+   'BINARY'),
+  ('PySide6\\Qt6Quick.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6Quick.dll',
+   'BINARY'),
+  ('PySide6\\Qt6Svg.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6Svg.dll',
+   'BINARY'),
+  ('PySide6\\Qt6VirtualKeyboard.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6VirtualKeyboard.dll',
+   'BINARY'),
+  ('PySide6\\Qt6Widgets.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\Qt6Widgets.dll',
+   'BINARY'),
+  ('PySide6\\QtCore.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\QtCore.pyd',
+   'EXTENSION'),
+  ('PySide6\\QtGui.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\QtGui.pyd',
+   'EXTENSION'),
+  ('PySide6\\QtNetwork.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\QtNetwork.pyd',
+   'EXTENSION'),
+  ('PySide6\\QtWidgets.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\QtWidgets.pyd',
+   'EXTENSION'),
+  ('PySide6\\VCRUNTIME140.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\VCRUNTIME140.dll',
+   'BINARY'),
+  ('PySide6\\VCRUNTIME140_1.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\VCRUNTIME140_1.dll',
+   'BINARY'),
+  ('PySide6\\opengl32sw.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\opengl32sw.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\generic\\qtuiotouchplugin.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\generic\\qtuiotouchplugin.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\iconengines\\qsvgicon.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\iconengines\\qsvgicon.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qgif.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qgif.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qicns.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qicns.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qico.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qico.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qjpeg.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qjpeg.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qpdf.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qpdf.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qsvg.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qsvg.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qtga.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qtga.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qtiff.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qtiff.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qwbmp.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qwbmp.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\imageformats\\qwebp.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\imageformats\\qwebp.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\networkinformation\\qnetworklistmanager.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\networkinformation\\qnetworklistmanager.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\platforminputcontexts\\qtvirtualkeyboardplugin.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\platforminputcontexts\\qtvirtualkeyboardplugin.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\platforms\\qdirect2d.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\platforms\\qdirect2d.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\platforms\\qminimal.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\platforms\\qminimal.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\platforms\\qoffscreen.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\platforms\\qoffscreen.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\platforms\\qwindows.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\platforms\\qwindows.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\styles\\qmodernwindowsstyle.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\styles\\qmodernwindowsstyle.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\tls\\qcertonlybackend.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\tls\\qcertonlybackend.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\tls\\qopensslbackend.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\tls\\qopensslbackend.dll',
+   'BINARY'),
+  ('PySide6\\plugins\\tls\\qschannelbackend.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\plugins\\tls\\qschannelbackend.dll',
+   'BINARY'),
+  ('PySide6\\pyside6.abi3.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\pyside6.abi3.dll',
+   'BINARY'),
+  ('PySide6\\translations\\qt_ar.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_ar.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_bg.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_bg.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_ca.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_ca.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_cs.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_cs.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_da.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_da.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_de.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_de.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_en.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_en.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_es.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_es.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_fa.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_fa.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_fi.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_fi.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_fr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_fr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_gd.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_gd.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_gl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_gl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_he.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_he.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_ar.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_ar.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_bg.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_bg.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_ca.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_ca.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_cs.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_cs.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_da.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_da.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_de.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_de.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_en.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_en.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_es.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_es.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_fr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_fr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_gl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_gl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_hr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_hr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_hu.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_hu.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_it.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_it.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_ja.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_ja.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_ka.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_ka.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_kk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_kk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_ko.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_ko.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_nl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_nl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_nn.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_nn.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_pl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_pl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_pt_BR.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_pt_BR.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_ru.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_ru.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_sk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_sk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_sl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_sl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_sv.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_sv.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_tr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_tr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_uk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_uk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_zh_CN.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_zh_CN.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_help_zh_TW.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_help_zh_TW.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_hr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_hr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_hu.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_hu.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_it.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_it.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_ja.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_ja.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_ka.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_ka.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_kk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_kk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_ko.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_ko.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_lg.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_lg.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_lt.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_lt.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_lv.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_lv.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_nl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_nl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_nn.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_nn.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_pl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_pl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_pt_BR.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_pt_BR.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_pt_PT.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_pt_PT.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_ru.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_ru.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_sk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_sk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_sl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_sl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_sv.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_sv.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_tr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_tr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_uk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_uk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_zh_CN.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_zh_CN.qm',
+   'DATA'),
+  ('PySide6\\translations\\qt_zh_TW.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qt_zh_TW.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_ar.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_ar.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_bg.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_bg.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_ca.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_ca.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_cs.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_cs.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_da.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_da.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_de.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_de.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_en.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_en.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_es.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_es.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_fa.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_fa.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_fi.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_fi.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_fr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_fr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_gd.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_gd.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_he.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_he.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_hr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_hr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_hu.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_hu.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_it.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_it.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_ja.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_ja.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_ka.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_ka.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_kk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_kk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_ko.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_ko.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_lg.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_lg.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_lv.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_lv.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_nl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_nl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_nn.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_nn.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_pl.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_pl.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_pt_BR.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_pt_BR.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_ru.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_ru.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_sk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_sk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_sv.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_sv.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_tr.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_tr.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_uk.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_uk.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_zh_CN.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_zh_CN.qm',
+   'DATA'),
+  ('PySide6\\translations\\qtbase_zh_TW.qm',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\PySide6\\translations\\qtbase_zh_TW.qm',
+   'DATA'),
+  ('VCRUNTIME140.dll',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\VCRUNTIME140.dll',
+   'BINARY'),
+  ('VCRUNTIME140_1.dll',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\VCRUNTIME140_1.dll',
+   'BINARY'),
+  ('_asyncio.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_asyncio.pyd',
+   'EXTENSION'),
+  ('_bz2.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_bz2.pyd',
+   'EXTENSION'),
+  ('_ctypes.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_ctypes.pyd',
+   'EXTENSION'),
+  ('_decimal.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_decimal.pyd',
+   'EXTENSION'),
+  ('_elementtree.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_elementtree.pyd',
+   'EXTENSION'),
+  ('_hashlib.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_hashlib.pyd',
+   'EXTENSION'),
+  ('_lzma.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_lzma.pyd',
+   'EXTENSION'),
+  ('_multiprocessing.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_multiprocessing.pyd',
+   'EXTENSION'),
+  ('_overlapped.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_overlapped.pyd',
+   'EXTENSION'),
+  ('_portaudiowpatch.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\_portaudiowpatch.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('_queue.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_queue.pyd',
+   'EXTENSION'),
+  ('_socket.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_socket.pyd',
+   'EXTENSION'),
+  ('_ssl.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_ssl.pyd',
+   'EXTENSION'),
+  ('_uuid.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_uuid.pyd',
+   'EXTENSION'),
+  ('_wmi.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_wmi.pyd',
+   'EXTENSION'),
+  ('base_library.zip',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\build\\EdgeIsland\\base_library.zip',
+   'DATA'),
+  ('libcrypto-3-x64.dll',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\libcrypto-3-x64.dll',
+   'BINARY'),
+  ('libffi-8.dll',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\libffi-8.dll',
+   'BINARY'),
+  ('libssl-3-x64.dll',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\libssl-3-x64.dll',
+   'BINARY'),
+  ('modules\\__init__.py',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__init__.py',
+   'DATA'),
+  ('modules\\__pycache__\\__init__.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\__init__.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\clipboard.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\clipboard.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\clock.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\clock.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\lyrics.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\lyrics.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\mascot.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\mascot.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\media.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\media.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\notifications.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\notifications.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\quick_apps.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\quick_apps.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\system_stats.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\system_stats.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\timer.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\timer.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\visualizer.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\visualizer.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\volume.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\volume.cpython-312.pyc',
+   'DATA'),
+  ('modules\\__pycache__\\weather.cpython-312.pyc',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\__pycache__\\weather.cpython-312.pyc',
+   'DATA'),
+  ('modules\\_example_plugin.py',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\_example_plugin.py',
+   'DATA'),
+  ('modules\\clipboard.py',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\clipboard.py',
+   'DATA'),
+  ('modules\\clock.py',
+   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\clock.py",
+   'DATA'),
+  ('modules\\lyrics.py',
+   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\lyrics.py",
+   'DATA'),
+  ('modules\\mascot.py',
+   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\mascot.py",
+   'DATA'),
+  ('modules\\media.py',
+   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\media.py",
+   'DATA'),
+  ('modules\\notifications.py',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\notifications.py',
+   'DATA'),
+  ('modules\\quick_apps.py',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\quick_apps.py',
+   'DATA'),
+  ('modules\\system_stats.py',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\system_stats.py',
+   'DATA'),
+  ('modules\\timer.py',
+   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\timer.py",
+   'DATA'),
+  ('modules\\visualizer.py',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\visualizer.py',
+   'DATA'),
+  ('modules\\volume.py',
+   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\volume.py",
+   'DATA'),
+  ('modules\\weather.py',
+   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\weather.py",
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\DELVEWHEEL',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\DELVEWHEEL',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\INSTALLER',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\INSTALLER',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\METADATA',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\METADATA',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\RECORD',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\RECORD',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\REQUESTED',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\REQUESTED',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\WHEEL',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\WHEEL',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\entry_points.txt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\entry_points.txt',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\LICENSE.txt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\LICENSE.txt',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\include\\numpy\\libdivide\\LICENSE.txt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\include\\numpy\\libdivide\\LICENSE.txt',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\common\\pythoncapi-compat\\COPYING',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\common\\pythoncapi-compat\\COPYING',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\highway\\LICENSE',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\highway\\LICENSE',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\multiarray\\dragon4_LICENSE.txt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\multiarray\\dragon4_LICENSE.txt',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\npysort\\x86-simd-sort\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\npysort\\x86-simd-sort\\LICENSE.md',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\umath\\svml\\LICENSE',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\_core\\src\\umath\\svml\\LICENSE',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\fft\\pocketfft\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\fft\\pocketfft\\LICENSE.md',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\linalg\\lapack_lite\\LICENSE.txt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\linalg\\lapack_lite\\LICENSE.txt',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\ma\\LICENSE',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\ma\\LICENSE',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\random\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\random\\LICENSE.md',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\distributions\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\distributions\\LICENSE.md',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\mt19937\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\mt19937\\LICENSE.md',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\pcg64\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\pcg64\\LICENSE.md',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\philox\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\philox\\LICENSE.md',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\sfc64\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\sfc64\\LICENSE.md',
+   'DATA'),
+  ('numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\splitmix64\\LICENSE.md',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\licenses\\numpy\\random\\src\\splitmix64\\LICENSE.md',
+   'DATA'),
+  ('numpy.libs\\libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy.libs\\libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll',
+   'BINARY'),
+  ('numpy.libs\\msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy.libs\\msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll',
+   'BINARY'),
+  ('numpy\\_core\\_multiarray_tests.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\_core\\_multiarray_tests.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\_core\\_multiarray_umath.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\_core\\_multiarray_umath.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\fft\\_pocketfft_umath.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\fft\\_pocketfft_umath.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\linalg\\_umath_linalg.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\linalg\\_umath_linalg.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\_bounded_integers.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\_bounded_integers.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\_common.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\_common.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\_generator.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\_generator.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\_mt19937.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\_mt19937.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\_pcg64.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\_pcg64.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\_philox.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\_philox.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\_sfc64.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\_sfc64.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\bit_generator.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\bit_generator.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('numpy\\random\\mtrand.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\numpy\\random\\mtrand.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('psutil\\_psutil_windows.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\psutil\\_psutil_windows.pyd',
+   'EXTENSION'),
+  ('pyexpat.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\pyexpat.pyd',
+   'EXTENSION'),
+  ('python3.dll',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\python3.dll',
+   'BINARY'),
+  ('python312.dll',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\python312.dll',
+   'BINARY'),
+  ('select.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\select.pyd',
+   'EXTENSION'),
+  ('shiboken6\\MSVCP140.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\shiboken6\\MSVCP140.dll',
+   'BINARY'),
+  ('shiboken6\\Shiboken.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\shiboken6\\Shiboken.pyd',
+   'EXTENSION'),
+  ('shiboken6\\VCRUNTIME140.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\shiboken6\\VCRUNTIME140.dll',
+   'BINARY'),
+  ('shiboken6\\VCRUNTIME140_1.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\shiboken6\\VCRUNTIME140_1.dll',
+   'BINARY'),
+  ('shiboken6\\shiboken6.abi3.dll',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\shiboken6\\shiboken6.abi3.dll',
+   'BINARY'),
+  ('themes\\cyber_neon.json',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\themes\\cyber_neon.json',
+   'DATA'),
+  ('themes\\default.json',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\themes\\default.json',
+   'DATA'),
+  ('themes\\frosted_light.json',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\themes\\frosted_light.json',
+   'DATA'),
+  ('unicodedata.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\unicodedata.pyd',
+   'EXTENSION'),
+  ('winrt\\_winrt.cp312-win_amd64.pyd',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\_winrt.cp312-win_amd64.pyd',
+   'EXTENSION'),
+  ('winrt\\windows\\applicationmodel\\_table.pywinrt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\windows\\applicationmodel\\_table.pywinrt',
+   'DATA'),
+  ('winrt\\windows\\foundation\\_table.pywinrt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\windows\\foundation\\_table.pywinrt',
+   'DATA'),
+  ('winrt\\windows\\foundation\\collections\\_table.pywinrt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\windows\\foundation\\collections\\_table.pywinrt',
+   'DATA'),
+  ('winrt\\windows\\media\\_table.pywinrt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\windows\\media\\_table.pywinrt',
+   'DATA'),
+  ('winrt\\windows\\media\\control\\_table.pywinrt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\windows\\media\\control\\_table.pywinrt',
+   'DATA'),
+  ('winrt\\windows\\storage\\streams\\_table.pywinrt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\windows\\storage\\streams\\_table.pywinrt',
+   'DATA'),
+  ('winrt\\windows\\ui\\notifications\\_table.pywinrt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\windows\\ui\\notifications\\_table.pywinrt',
+   'DATA'),
+  ('winrt\\windows\\ui\\notifications\\management\\_table.pywinrt',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\.venv\\Lib\\site-packages\\winrt\\windows\\ui\\notifications\\management\\_table.pywinrt',
+   'DATA'),
+  ('winsound.pyd',
+   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\winsound.pyd',
+   'EXTENSION')],)

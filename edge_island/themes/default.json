@@ -1,0 +1,22 @@
+{
+  "name": "Obsidian Midnight",
+  "background": "#0E1015",
+  "background_alt": "#171B24",
+  "surface": "#232836",
+  "border": "#30374A",
+  "text_primary": "#F4F6FB",
+  "text_secondary": "#9BA5BB",
+  "accent": "#5B8CFF",
+  "accent_alt": "#8B5CF6",
+  "success": "#34D399",
+  "warning": "#FBBF24",
+  "danger": "#F87171",
+  "glow_color": "#5B8CFF",
+  "shadow_color": "#000000",
+  "opacity": 0.94,
+  "album_tint_strength": 0.45,
+  "font_family": "Segoe UI Variable, Segoe UI, sans-serif",
+  "font_size_sm": 11,
+  "font_size_md": 13,
+  "font_size_lg": 15
+}

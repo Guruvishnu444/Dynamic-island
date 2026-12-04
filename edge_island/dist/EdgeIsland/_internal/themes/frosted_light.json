@@ -1,0 +1,22 @@
+{
+  "name": "Frosted Alabaster",
+  "background": "#F2F4F8",
+  "background_alt": "#E6EAF2",
+  "surface": "#D8DEE9",
+  "border": "#C4CCD9",
+  "text_primary": "#161B26",
+  "text_secondary": "#525C70",
+  "accent": "#2563EB",
+  "accent_alt": "#7C3AED",
+  "success": "#059669",
+  "warning": "#D97706",
+  "danger": "#DC2626",
+  "glow_color": "#3B82F6",
+  "shadow_color": "#1E293B",
+  "opacity": 0.93,
+  "album_tint_strength": 0.35,
+  "font_family": "Segoe UI Variable, Segoe UI, sans-serif",
+  "font_size_sm": 11,
+  "font_size_md": 13,
+  "font_size_lg": 15
+}
