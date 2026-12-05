@@ -14,7 +14,6 @@ from PySide6.QtGui import (
     QPainterPath,
     QPaintEvent,
     QPen,
-    QRadialGradient,
 )
 from PySide6.QtWidgets import QWidget
 
@@ -132,31 +131,13 @@ class MascotBuddyWidget(QWidget):
         r = d / 2.0
         face_rect = QRectF(cx - r, cy - r, d, d)
 
-        # Subtle dark spherical body with soft top-left specular shading
-        grad = QRadialGradient(
-            QPointF(cx - r * 0.34, cy - r * 0.36),
-            r * 1.45,
-        )
-        grad.setColorAt(0.0, QColor("#293040"))
-        grad.setColorAt(0.45, QColor("#12151E"))
-        grad.setColorAt(1.0, QColor("#07080C"))
-
+        # Flat dark sphere body (no rim stroke or glow)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(grad)
-        p.drawEllipse(face_rect)
-
-        # Crisp rim so the dark sphere stays defined on both dark and light pills
-        rim_color = QColor("#222836") if self._is_light_theme else QColor("#39435A")
-        if self._happy > 0.15:
-            rim_color = self._blend(rim_color, self._accent, 0.45 * self._happy)
-        p.setPen(QPen(rim_color, 1.05))
-        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setBrush(QColor("#0F1117"))
         p.drawEllipse(face_rect)
 
         # Bright expressive eyes positioned with subtle 2.5D spherical offset
         eye_color = self._eye_override or QColor("#F5F8FF")
-        glow_color = QColor(self._accent)
-        glow_color.setAlpha(int(65 + 55 * self._happy))
 
         eye_center_x = cx + self._gaze_x * (r * 0.36)
         eye_center_y = cy + self._gaze_y * (r * 0.30)
@@ -187,19 +168,11 @@ class MascotBuddyWidget(QWidget):
                 ay = -arch_h * 0.15
                 path.moveTo(ax, ay + arch_h * 0.55)
                 path.quadTo(ax + arch_w / 2.0, ay - arch_h * 0.65, ax + arch_w, ay + arch_h * 0.55)
-                p.setPen(QPen(glow_color, ew * 1.35, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-                p.drawPath(path)
                 p.setPen(QPen(eye_color, max(1.8, ew * 0.85), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 p.drawPath(path)
             else:
-                # Soft eye halo + bright rounded capsule
+                # Crisp bright rounded capsule eyes
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(glow_color)
-                p.drawRoundedRect(
-                    QRectF(ex - 0.8, ey - 0.8, ew + 1.6, eye_h + 1.6),
-                    (ew + 1.6) / 2.0,
-                    (ew + 1.6) / 2.0,
-                )
                 p.setBrush(eye_color)
                 p.drawRoundedRect(
                     QRectF(ex, ey, ew, eye_h),
@@ -225,7 +198,7 @@ class MascotModule(IslandModule):
     name = "Island Buddy"
     description = "Small round character on the left side of the island that blinks, tracks hover, and reacts."
     priority = 15
-    default_enabled = True
+    default_enabled = False
 
     def __init__(self) -> None:
         super().__init__()
@@ -260,7 +233,6 @@ class MascotModule(IslandModule):
 
         ctx.event_bus.subscribe("theme_reloaded", self._on_theme_reloaded)
         ctx.event_bus.subscribe("media_updated", self._on_media_updated)
-        ctx.event_bus.subscribe("media_tint_changed", self._on_tint_changed)
         ctx.event_bus.subscribe("island_state_changed", self._on_state_changed)
         ctx.event_bus.subscribe("island_edge_tucked", self._on_edge_tucked)
         ctx.event_bus.subscribe("island_hover_changed", self._on_hover_changed)
@@ -276,7 +248,6 @@ class MascotModule(IslandModule):
             for ev, cb in (
                 ("theme_reloaded", self._on_theme_reloaded),
                 ("media_updated", self._on_media_updated),
-                ("media_tint_changed", self._on_tint_changed),
                 ("island_state_changed", self._on_state_changed),
                 ("island_edge_tucked", self._on_edge_tucked),
                 ("island_hover_changed", self._on_hover_changed),
@@ -306,13 +277,6 @@ class MascotModule(IslandModule):
     def _on_media_updated(self, _event: str, snap: Any) -> None:
         if self._buddy:
             self._buddy.set_playing(bool(getattr(snap, "is_playing", False)))
-
-    def _on_tint_changed(self, _event: str, color_hex: Any) -> None:
-        if self._buddy and self.ctx:
-            if isinstance(color_hex, str) and color_hex:
-                self._buddy.set_theme_colors(QColor(color_hex), self.ctx.theme.is_light())
-            else:
-                self._buddy.set_theme_colors(self.ctx.theme.color("accent"), self.ctx.theme.is_light())
 
     def _on_state_changed(self, _event: str, state: Any) -> None:
         prev = self._island_state

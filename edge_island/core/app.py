@@ -6,6 +6,7 @@ import sys
 from typing import Any, Optional
 
 from PySide6.QtCore import QObject, QTimer
+from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QApplication
 
 from edge_island.core.activity_manager import ActivityManager
@@ -21,12 +22,19 @@ from edge_island.core.tray import TrayManager
 from edge_island.core.winutil import (
     QUNS_BUSY,
     QUNS_PRESENTATION_MODE,
+    QUNS_QUIET_TIME,
     QUNS_RUNNING_D3D_FULL_SCREEN,
     SingleInstanceLock,
+    VK_CAPITAL,
+    VK_NUMLOCK,
+    check_privacy_sensors,
     enable_per_monitor_dpi,
     get_app_dir,
+    get_data_dir,
     get_foreground_process_name,
+    is_toggle_key_on,
     query_user_notification_state,
+    send_ipc_pop_out,
 )
 
 log = get_logger("app")
@@ -38,28 +46,47 @@ class EdgeIslandApp(QObject):
     def __init__(self) -> None:
         super().__init__()
         self.app_dir = get_app_dir()
-        setup_logging(self.app_dir / "logs")
+        self.data_dir = get_data_dir()
+        setup_logging(self.data_dir / "logs")
 
         self._lock = SingleInstanceLock()
+        self._ipc_name = "EdgeIsland_IPC_v1"
+        self._ipc_server: Optional[QLocalServer] = None
         self._tray: Optional[TrayManager] = None
         self._window: Optional[IslandWindow] = None
         self._loader: Optional[ModuleLoader] = None
         self._hotkeys: Optional[HotkeyManager] = None
         self._paused: bool = False
         self._settings_window: Any = None
+        self._last_quns: Optional[int] = None
+        self._last_privacy: tuple[bool, bool] = (False, False)
+        self._last_caps: Optional[bool] = None
+        self._last_num: Optional[bool] = None
+
         self._autohide_timer = QTimer(self)
         self._autohide_timer.setInterval(1500)
         self._autohide_timer.timeout.connect(self._check_fullscreen_autohide)
 
-    def run(self) -> int:
-        if not self._lock.acquire():
-            log.info("Another Edge Island instance is already running; exiting.")
-            return 0
+        self._privacy_timer = QTimer(self)
+        self._privacy_timer.setInterval(3000)
+        self._privacy_timer.timeout.connect(self._poll_privacy_dots)
 
+        self._lock_keys_timer = QTimer(self)
+        self._lock_keys_timer.setInterval(200)
+        self._lock_keys_timer.timeout.connect(self._poll_lock_keys)
+
+    def run(self) -> int:
         enable_per_monitor_dpi()
         qt_app = QApplication.instance() or QApplication(sys.argv)
+
+        if not self._lock.acquire():
+            send_ipc_pop_out(self._ipc_name)
+            log.info("Another Edge Island instance is already running; signaled pop-out and exiting.")
+            return 0
+
         qt_app.setQuitOnLastWindowClosed(False)
         qt_app.setApplicationName("Edge Island")
+        self._start_ipc_server()
 
         self.bus = EventBus(self)
         self.config = ConfigManager(self.app_dir / "config.json", self.bus, self)
@@ -99,6 +126,7 @@ class EdgeIslandApp(QObject):
             event_bus=self.bus,
             activity_manager=self.activity_manager,
             island_window=self._window,
+            data_dir=self.data_dir,
         )
         ordered = self._loader.sync_with_config(self._ctx)
         self._window.set_modules(ordered)
@@ -107,26 +135,67 @@ class EdgeIslandApp(QObject):
         self.bus.subscribe("config_reloaded", self._on_config_reloaded)
         self.bus.subscribe("config_safe_mode", self._on_safe_mode)
         self.bus.subscribe("island_toggle_visible", lambda _e, _d: self._window.toggle_visible() if self._window else None)
+        self.bus.subscribe("island_hide_show_hotkey", lambda _e, _d: self._toggle_pause())
+        self.bus.subscribe("tray_notify", self._on_tray_notify)
 
         if self.config.safe_mode and self.config.get("general", "safe_mode_notify", default=True):
             self._on_safe_mode("config_safe_mode", self.config.safe_mode_reason)
 
         self._window.show()
         self._sync_autohide_timer()
+        self._sync_indicator_timers()
         log.info("Edge Island started (modules=%d)", len(ordered))
 
         qt_app.aboutToQuit.connect(self._cleanup)
         return qt_app.exec()
 
+    def _start_ipc_server(self) -> None:
+        try:
+            QLocalServer.removeServer(self._ipc_name)
+            srv = QLocalServer(self)
+            srv.newConnection.connect(self._on_ipc_connection)
+            if srv.listen(self._ipc_name):
+                self._ipc_server = srv
+            else:
+                log.debug("QLocalServer failed to listen on %s", self._ipc_name)
+        except Exception:
+            log.debug("Failed starting IPC server", exc_info=True)
+
+    def _on_ipc_connection(self) -> None:
+        if self._ipc_server is None:
+            return
+        while self._ipc_server.hasPendingConnections():
+            sock = self._ipc_server.nextPendingConnection()
+            if sock is None:
+                continue
+
+            def _handle_read(s=sock) -> None:
+                data = bytes(s.readAll()).decode("utf-8", errors="ignore").strip().upper()
+                if "POP_OUT" in data:
+                    self._pop_out_from_ipc()
+                    s.disconnectFromServer()
+
+            sock.readyRead.connect(_handle_read)
+            sock.disconnected.connect(sock.deleteLater)
+            if sock.bytesAvailable() > 0 or sock.waitForReadyRead(100):
+                _handle_read()
+
+    def _pop_out_from_ipc(self) -> None:
+        if not self._window:
+            return
+        self._window.pop_open(pin=True)
+        log.info("Popped open island via second-instance IPC")
+
     def open_settings(self) -> None:
-        """Open Settings UI (implemented in Phase 5; shows notice until then)."""
+        """Open the Settings window."""
         try:
             from edge_island.ui.settings_window import SettingsWindow
-        except ImportError:
+        except Exception:
+            log.exception("Failed to import SettingsWindow")
             if self._tray:
                 self._tray.notify(
                     "Edge Island",
-                    "Settings UI coming in Phase 5. Edit config.json directly for live reload!",
+                    "Could not open Settings window. Check logs for details.",
                 )
             return
 
@@ -136,6 +205,7 @@ class EdgeIslandApp(QObject):
                 self.theme,
                 self.bus,
                 self._loader,
+                hotkeys=self._hotkeys,
             )
         self._settings_window.show()
         self._settings_window.raise_()
@@ -150,6 +220,7 @@ class EdgeIslandApp(QObject):
         if self._tray:
             self._tray.set_paused(paused)
         self._sync_autohide_timer()
+        self._sync_indicator_timers()
 
     def _on_config_reloaded(self, _event: str, _data: Any) -> None:
         if self._loader and self._window:
@@ -158,6 +229,72 @@ class EdgeIslandApp(QObject):
             if not self.config.safe_mode:
                 self._window.set_safe_mode_notice("")
         self._sync_autohide_timer()
+        self._sync_indicator_timers()
+
+    def _sync_indicator_timers(self) -> None:
+        if self._paused:
+            self._privacy_timer.stop()
+            self._lock_keys_timer.stop()
+            if self._window:
+                self._window.set_privacy_indicators(False, False)
+            return
+
+        if bool(self.config.get("indicators", "privacy_dots", default=True)):
+            if not self._privacy_timer.isActive():
+                self._poll_privacy_dots()
+                self._privacy_timer.start()
+        else:
+            self._privacy_timer.stop()
+            if self._window:
+                self._window.set_privacy_indicators(False, False)
+
+        if bool(self.config.get("indicators", "lock_keys_pill", default=False)):
+            if not self._lock_keys_timer.isActive():
+                self._last_caps = is_toggle_key_on(VK_CAPITAL)
+                self._last_num = is_toggle_key_on(VK_NUMLOCK)
+                self._lock_keys_timer.start()
+        else:
+            self._lock_keys_timer.stop()
+            self._last_caps = None
+            self._last_num = None
+
+    def _poll_privacy_dots(self) -> None:
+        if self._paused or not self._window:
+            return
+        cam, mic = check_privacy_sensors()
+        if (cam, mic) != self._last_privacy:
+            self._last_privacy = (cam, mic)
+            self._window.set_privacy_indicators(cam, mic)
+
+    def _poll_lock_keys(self) -> None:
+        if self._paused:
+            return
+        from edge_island.core.activity_manager import Activity
+
+        caps = is_toggle_key_on(VK_CAPITAL)
+        num = is_toggle_key_on(VK_NUMLOCK)
+        if self._last_caps is not None and caps != self._last_caps:
+            self.activity_manager.push(
+                Activity(
+                    id="lock_key_caps",
+                    source="indicators",
+                    priority=82,
+                    title=f"Caps Lock {'ON' if caps else 'OFF'}",
+                    duration_ms=1600,
+                )
+            )
+        if self._last_num is not None and num != self._last_num:
+            self.activity_manager.push(
+                Activity(
+                    id="lock_key_num",
+                    source="indicators",
+                    priority=82,
+                    title=f"Num Lock {'ON' if num else 'OFF'}",
+                    duration_ms=1600,
+                )
+            )
+        self._last_caps = caps
+        self._last_num = num
 
     def _sync_autohide_timer(self) -> None:
         enabled = bool(self.config.get("behavior", "auto_hide_fullscreen", default=True))
@@ -182,7 +319,10 @@ class EdgeIslandApp(QObject):
             lowered = {str(k).lower(): str(v).lower() for k, v in rules.items()}
             if proc in lowered:
                 rule = lowered[proc]
-                self._window.set_auto_hidden(rule in ("hide", "minimal"))
+                self._window.set_auto_hidden(
+                    rule in ("hide", "minimal"),
+                    mode=rule if rule in ("hide", "minimal") else "hide",
+                )
                 return
 
         if not proc:
@@ -190,8 +330,38 @@ class EdgeIslandApp(QObject):
             return
 
         quns = query_user_notification_state()
+        if bool(self.config.get("indicators", "dnd_pill", default=True)):
+            if self._last_quns is not None and quns != self._last_quns:
+                from edge_island.core.activity_manager import Activity
+
+                if quns == QUNS_QUIET_TIME:
+                    self.activity_manager.push(
+                        Activity(
+                            id="dnd_state",
+                            source="indicators",
+                            priority=80,
+                            title="Do Not Disturb ON",
+                            duration_ms=2600,
+                        )
+                    )
+                elif self._last_quns == QUNS_QUIET_TIME:
+                    self.activity_manager.push(
+                        Activity(
+                            id="dnd_state",
+                            source="indicators",
+                            priority=80,
+                            title="Do Not Disturb OFF",
+                            duration_ms=2200,
+                        )
+                    )
+        self._last_quns = quns
         is_full = quns in (QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE)
-        self._window.set_auto_hidden(is_full)
+        mode = str(self.config.get("behavior", "auto_hide_mode", default="hide"))
+        self._window.set_auto_hidden(is_full, mode=mode)
+
+    def _on_tray_notify(self, _event: str, payload: Any) -> None:
+        if self._tray and isinstance(payload, (tuple, list)) and len(payload) >= 2:
+            self._tray.notify(str(payload[0]), str(payload[1]))
 
     def _on_safe_mode(self, _event: str, reason: Any) -> None:
         msg = str(reason or "Invalid config.json")
@@ -208,6 +378,11 @@ class EdgeIslandApp(QObject):
 
     def _cleanup(self) -> None:
         self._autohide_timer.stop()
+        self._privacy_timer.stop()
+        self._lock_keys_timer.stop()
+        if self._ipc_server:
+            self._ipc_server.close()
+            self._ipc_server = None
         if self._hotkeys:
             self._hotkeys.stop()
         if self._loader:

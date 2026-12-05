@@ -70,11 +70,17 @@ class VisualizerModule(IslandModule):
 
         self._is_playing: bool = False
         self._visible: bool = True
+        self._disabled_reason: str = ""
 
         self._compact_canvas: Optional[_BarsCanvas] = None
         self._expanded: Optional[QWidget] = None
         self._exp_canvas: Optional[_BarsCanvas] = None
         self._status_lbl: Optional[QLabel] = None
+
+    def status_reason(self) -> str:
+        if self._disabled_reason:
+            return self._disabled_reason
+        return "Active" if (self._is_playing and self._visible) else "Paused (idle/silent)"
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
@@ -87,7 +93,7 @@ class VisualizerModule(IslandModule):
         ctx.event_bus.subscribe("media_updated", self._on_media_updated)
         ctx.event_bus.subscribe("island_state_changed", self._on_state_changed)
         ctx.event_bus.subscribe("island_paused", self._on_paused)
-        ctx.event_bus.subscribe("media_tint_changed", self._on_tint_changed)
+        ctx.event_bus.subscribe("theme_reloaded", self._on_theme_reloaded)
 
     def stop(self) -> None:
         self._stop_capture()
@@ -96,7 +102,7 @@ class VisualizerModule(IslandModule):
             self.ctx.event_bus.unsubscribe("media_updated", self._on_media_updated)
             self.ctx.event_bus.unsubscribe("island_state_changed", self._on_state_changed)
             self.ctx.event_bus.unsubscribe("island_paused", self._on_paused)
-            self.ctx.event_bus.unsubscribe("media_tint_changed", self._on_tint_changed)
+            self.ctx.event_bus.unsubscribe("theme_reloaded", self._on_theme_reloaded)
 
     def compact_view(self) -> Optional[QWidget]:
         if self._compact_canvas is None:
@@ -144,18 +150,20 @@ class VisualizerModule(IslandModule):
         self._visible = not bool(paused)
         self._sync_capture()
 
-    def _on_tint_changed(self, _event: str, color_hex: Any) -> None:
-        color = (
-            QColor(color_hex)
-            if isinstance(color_hex, str) and color_hex
-            else (self.ctx.theme.color("accent") if self.ctx else QColor("#5B8CFF"))
-        )
+    def _on_theme_reloaded(self, _event: str, _data: Any) -> None:
+        color = self.ctx.theme.color("text_primary") if self.ctx else QColor("#FFFFFF")
         if self._compact_canvas:
             self._compact_canvas.set_color(color)
         if self._exp_canvas:
             self._exp_canvas.set_color(color)
 
     def _sync_capture(self) -> None:
+        if self._disabled_reason:
+            self._stop_capture()
+            self._render_timer.stop()
+            if self._status_lbl:
+                self._status_lbl.setText(self._disabled_reason)
+            return
         active = self._is_playing and self._visible
         if active:
             self._start_capture()
@@ -170,7 +178,7 @@ class VisualizerModule(IslandModule):
                 self._status_lbl.setText("WASAPI Loopback · Paused (no active playback)")
 
     def _start_capture(self) -> None:
-        if self._thread is not None and self._thread.is_alive():
+        if self._disabled_reason or (self._thread is not None and self._thread.is_alive()):
             return
         self._stop_flag.clear()
         self._thread = threading.Thread(
@@ -189,7 +197,8 @@ class VisualizerModule(IslandModule):
             import numpy as np
             import pyaudiowpatch as pyaudio
         except Exception as exc:
-            log.warning("Visualizer dependencies unavailable: %s", exc)
+            self._disabled_reason = f"Disabled: audio loopback unavailable ({exc})"
+            log.info("Visualizer disabled: %s", exc)
             return
 
         p = pyaudio.PyAudio()
@@ -224,8 +233,9 @@ class VisualizerModule(IslandModule):
                 ]
                 with self._lock:
                     self._latest_bins = vals
-        except Exception:
-            log.debug("WASAPI loopback stream ended or unavailable", exc_info=True)
+        except Exception as exc:
+            self._disabled_reason = f"Disabled: no WASAPI loopback device ({exc})"
+            log.info("Visualizer WASAPI loopback unavailable: %s", exc)
         finally:
             if stream is not None:
                 try:

@@ -1,178 +1,394 @@
-"""Mascot module (disabled by default): animated eyes following cursor and reacting to music."""
+"""Expressive round buddy character on the left side of the floating island."""
 
 from __future__ import annotations
 
 import math
+import random
 from typing import Any, Optional
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPaintEvent
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
+)
+from PySide6.QtWidgets import QWidget
 
 from edge_island.core.module_base import IslandModule, ModuleContext
-from edge_island.core.winutil import get_cursor_pos
 
 
-class _MascotEyesWidget(QWidget):
-    """Compact animated eyes widget that tracks cursor & music playback."""
+class MascotBuddyWidget(QWidget):
+    """Small dark round character with bright expressive eyes that reacts subtly."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedSize(40, 20)
-        self._dx: float = 0.0
-        self._dy: float = 0.0
-        self._is_playing: bool = False
-        self._blink: bool = False
-        self._bounce_phase: float = 0.0
-        self._eye_color = QColor("#5B8CFF")
+        self._size_px = 22
+        self.setFixedSize(self._size_px, self._size_px)
+        self.setToolTip("Edge Island Buddy")
 
-    def set_eye_color(self, color: QColor) -> None:
-        self._eye_color = color
+        self._accent = QColor("#5B8CFF")
+        self._eye_override: Optional[QColor] = None
+        self._is_light_theme = False
+        self._island_state = "idle"
+
+        # Current and target animated state
+        self._gaze_x = 0.25
+        self._gaze_y = -0.18
+        self._target_gaze_x = 0.25
+        self._target_gaze_y = -0.18
+
+        self._blink = 0.0
+        self._target_blink = 0.0
+
+        self._happy = 0.0
+        self._target_happy = 0.0
+
+        self._bounce = 0.0
+        self._bounce_vel = 0.0
+        self._playing = False
+
+    def set_island_state(self, state: str) -> None:
+        self._island_state = state
+        px = 22 if state == "idle" else 24
+        if px != self._size_px:
+            self._size_px = px
+            self.setFixedSize(px, px)
+            self.update()
+
+    def set_theme_colors(self, accent: QColor, is_light: bool) -> None:
+        self._accent = accent
+        self._is_light_theme = is_light
+        self.update()
+
+    def set_eye_override(self, color: Optional[QColor]) -> None:
+        self._eye_override = color
         self.update()
 
     def set_playing(self, playing: bool) -> None:
-        self._is_playing = playing
-        self.update()
-
-    def set_gaze(self, dx: float, dy: float) -> None:
-        if abs(dx - self._dx) > 0.03 or abs(dy - self._dy) > 0.03:
-            self._dx = dx
-            self._dy = dy
+        if playing != self._playing:
+            self._playing = playing
             self.update()
 
-    def step_animation(self) -> None:
-        if self._is_playing:
-            self._bounce_phase = (self._bounce_phase + 0.35) % (math.pi * 2)
-            self.update()
+    def set_target_gaze(self, gx: float, gy: float) -> None:
+        self._target_gaze_x = max(-1.0, min(1.0, gx))
+        self._target_gaze_y = max(-1.0, min(1.0, gy))
 
-    def trigger_blink(self, closed: bool) -> None:
-        self._blink = closed
-        self.update()
+    def set_target_blink(self, amount: float) -> None:
+        self._target_blink = max(0.0, min(1.0, amount))
+
+    def set_target_happy(self, amount: float, pop: bool = False) -> None:
+        self._target_happy = max(0.0, min(1.0, amount))
+        if pop:
+            self._bounce_vel = 0.42
+
+    def step(self) -> bool:
+        """Advance smooth interpolation by one frame; return True if still animating."""
+        changed = False
+
+        for attr, target_attr, speed in (
+            ("_gaze_x", "_target_gaze_x", 0.24),
+            ("_gaze_y", "_target_gaze_y", 0.24),
+            ("_blink", "_target_blink", 0.48),
+            ("_happy", "_target_happy", 0.22),
+        ):
+            cur = getattr(self, attr)
+            tgt = getattr(self, target_attr)
+            diff = tgt - cur
+            if abs(diff) > 0.01:
+                setattr(self, attr, cur + diff * speed)
+                changed = True
+            elif cur != tgt:
+                setattr(self, attr, tgt)
+                changed = True
+
+        # Subtle spring bounce when excited/expanded
+        if abs(self._bounce) > 0.005 or abs(self._bounce_vel) > 0.005:
+            self._bounce_vel += -0.28 * self._bounce
+            self._bounce_vel *= 0.72
+            self._bounce += self._bounce_vel
+            changed = True
+        elif self._bounce != 0.0:
+            self._bounce = 0.0
+            self._bounce_vel = 0.0
+            changed = True
+
+        if changed:
+            self.update()
+        return changed
 
     def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        s = float(min(self.width(), self.height()))
+        pad = 1.5
+        d = s - pad * 2.0
+        cx = s / 2.0
+        cy = s / 2.0 - self._bounce * (s * 0.10)
+        r = d / 2.0
+        face_rect = QRectF(cx - r, cy - r, d, d)
+
+        # Flat dark sphere body (no rim stroke or glow)
         p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#0F1117"))
+        p.drawEllipse(face_rect)
 
-        bounce_y = math.sin(self._bounce_phase) * 1.4 if self._is_playing else 0.0
-        eye_h = 2.0 if self._blink else (11.0 if self._is_playing else 9.0)
+        # Bright expressive eyes positioned with subtle 2.5D spherical offset
+        eye_color = self._eye_override or QColor("#F5F8FF")
 
-        for cx in (11.0, 29.0):
-            cy = 10.0 + bounce_y
-            p.setBrush(QColor("#F4F6FB"))
-            p.drawRoundedRect(cx - 6.0, cy - eye_h / 2.0, 12.0, eye_h, 5.0, 5.0)
-            if not self._blink:
-                p.setBrush(self._eye_color)
-                px = cx + self._dx * 2.8 - 2.5
-                py = cy + self._dy * 2.0 - 2.5
-                p.drawEllipse(px, py, 5.0, 5.0)
+        eye_center_x = cx + self._gaze_x * (r * 0.36)
+        eye_center_y = cy + self._gaze_y * (r * 0.30)
+        tilt_deg = self._gaze_x * 11.0
+
+        p.save()
+        p.translate(eye_center_x, eye_center_y)
+        p.rotate(tilt_deg)
+
+        spacing = r * 0.56
+        eye_w = max(2.2, r * 0.30)
+        base_h = max(3.6, r * 0.58)
+        eye_h = max(1.3, base_h * (1.0 - self._blink * 0.84) * (1.0 + self._happy * 0.14))
+
+        for side in (-1.0, 1.0):
+            # Perspective foreshortening on the outer eye when glancing sideways
+            side_scale = 1.0 - max(0.0, side * self._gaze_x) * 0.16
+            ew = eye_w * side_scale
+            ex = side * (spacing * 0.5) - ew / 2.0
+            ey = -eye_h / 2.0
+
+            if self._happy > 0.25 and self._blink < 0.4:
+                # Playful curved bright arch eye when delighted/expanded
+                arch_w = ew * 1.45
+                arch_h = eye_h * 0.72
+                path = QPainterPath()
+                ax = side * (spacing * 0.5) - arch_w / 2.0
+                ay = -arch_h * 0.15
+                path.moveTo(ax, ay + arch_h * 0.55)
+                path.quadTo(ax + arch_w / 2.0, ay - arch_h * 0.65, ax + arch_w, ay + arch_h * 0.55)
+                p.setPen(QPen(eye_color, max(1.8, ew * 0.85), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawPath(path)
+            else:
+                # Crisp bright rounded capsule eyes
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(eye_color)
+                p.drawRoundedRect(
+                    QRectF(ex, ey, ew, eye_h),
+                    ew / 2.0,
+                    ew / 2.0,
+                )
+
+        p.restore()
+
+    @staticmethod
+    def _blend(c1: QColor, c2: QColor, t: float) -> QColor:
+        t = max(0.0, min(1.0, t))
+        return QColor(
+            int(c1.red() * (1 - t) + c2.red() * t),
+            int(c1.green() * (1 - t) + c2.green() * t),
+            int(c1.blue() * (1 - t) + c2.blue() * t),
+            int(c1.alpha() * (1 - t) + c2.alpha() * t),
+        )
 
 
 class MascotModule(IslandModule):
     id = "mascot"
-    name = "Mascot Eyes"
-    description = "Animated eyes on the idle pill that follow your cursor and bounce to music."
+    name = "Island Buddy"
+    description = "Small round character on the left side of the island that blinks, tracks hover, and reacts."
     priority = 15
     default_enabled = False
 
     def __init__(self) -> None:
         super().__init__()
-        self._eyes: Optional[_MascotEyesWidget] = None
-        self._expanded: Optional[QWidget] = None
-        self._timer = QTimer()
-        self._timer.setInterval(65)
-        self._timer.timeout.connect(self._tick)
+        self._buddy: Optional[MascotBuddyWidget] = None
 
-        self._blink_timer = QTimer()
-        self._blink_timer.setInterval(4200)
-        self._blink_timer.timeout.connect(self._do_blink)
+        self._anim_timer = QTimer()
+        self._anim_timer.setInterval(33)
+        self._anim_timer.timeout.connect(self._on_anim_tick)
 
-        self._visible = True
+        self._ambient_timer = QTimer()
+        self._ambient_timer.setSingleShot(True)
+        self._ambient_timer.timeout.connect(self._on_ambient_tick)
+
+        self._happy_reset_timer = QTimer()
+        self._happy_reset_timer.setSingleShot(True)
+        self._happy_reset_timer.timeout.connect(self._end_happy)
+
+        self._hovered = False
+        self._paused = False
+        self._tucked = False
+        self._island_state = "idle"
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
-        self._eyes = _MascotEyesWidget()
-        self._apply_color()
-        if ctx.island_window is not None:
-            ctx.island_window.set_idle_accessory(self._eyes)
+        self._buddy = MascotBuddyWidget()
+        self._apply_theme_and_settings()
 
+        if ctx.island_window is not None:
+            ctx.island_window.set_mascot_widget(self._buddy)
+            self._tucked = bool(getattr(ctx.island_window, "_edge_tucked", False))
+            self._island_state = ctx.island_window.state.value
+
+        ctx.event_bus.subscribe("theme_reloaded", self._on_theme_reloaded)
         ctx.event_bus.subscribe("media_updated", self._on_media_updated)
-        ctx.event_bus.subscribe("media_tint_changed", self._on_tint_changed)
         ctx.event_bus.subscribe("island_state_changed", self._on_state_changed)
+        ctx.event_bus.subscribe("island_edge_tucked", self._on_edge_tucked)
+        ctx.event_bus.subscribe("island_hover_changed", self._on_hover_changed)
+        ctx.event_bus.subscribe("island_interacted", self._on_interacted)
         ctx.event_bus.subscribe("island_paused", self._on_paused)
-        self._sync_timers()
+        self._sync_activity()
 
     def stop(self) -> None:
-        self._timer.stop()
-        self._blink_timer.stop()
+        self._anim_timer.stop()
+        self._ambient_timer.stop()
+        self._happy_reset_timer.stop()
         if self.ctx:
-            self.ctx.event_bus.unsubscribe("media_updated", self._on_media_updated)
-            self.ctx.event_bus.unsubscribe("media_tint_changed", self._on_tint_changed)
-            self.ctx.event_bus.unsubscribe("island_state_changed", self._on_state_changed)
-            self.ctx.event_bus.unsubscribe("island_paused", self._on_paused)
+            for ev, cb in (
+                ("theme_reloaded", self._on_theme_reloaded),
+                ("media_updated", self._on_media_updated),
+                ("island_state_changed", self._on_state_changed),
+                ("island_edge_tucked", self._on_edge_tucked),
+                ("island_hover_changed", self._on_hover_changed),
+                ("island_interacted", self._on_interacted),
+                ("island_paused", self._on_paused),
+            ):
+                self.ctx.event_bus.unsubscribe(ev, cb)
             if self.ctx.island_window is not None:
-                self.ctx.island_window.set_idle_accessory(None)
-        self._eyes = None
+                self.ctx.island_window.set_mascot_widget(None)
+        self._buddy = None
 
-    def expanded_view(self) -> Optional[QWidget]:
-        if self._expanded is None:
-            w = QWidget()
-            lay = QVBoxLayout(w)
-            lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lbl = QLabel("Mascot Eyes active on the idle pill.\nTracks cursor and dances while music plays.")
-            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lbl.setWordWrap(True)
-            lay.addWidget(lbl)
-            self._expanded = w
-        return self._expanded
+    def on_event(self, event: str, _data: Any) -> None:
+        if event == "config_reloaded":
+            self._apply_theme_and_settings()
 
-    def _apply_color(self) -> None:
-        if not self._eyes or not self.ctx:
+    def _apply_theme_and_settings(self) -> None:
+        if not self._buddy or not self.ctx:
             return
+        accent = self.ctx.theme.color("accent")
+        self._buddy.set_theme_colors(accent, self.ctx.theme.is_light())
         override = str(self.settings().get("eye_color", "")).strip()
-        c = QColor(override) if override else self.ctx.theme.color("accent")
-        self._eyes.set_eye_color(c)
+        self._buddy.set_eye_override(QColor(override) if override else None)
+
+    def _on_theme_reloaded(self, _event: str, _data: Any) -> None:
+        self._apply_theme_and_settings()
 
     def _on_media_updated(self, _event: str, snap: Any) -> None:
-        if self._eyes:
-            self._eyes.set_playing(bool(getattr(snap, "is_playing", False)))
-
-    def _on_tint_changed(self, _event: str, color_hex: Any) -> None:
-        if self._eyes and isinstance(color_hex, str) and color_hex and not self.settings().get("eye_color"):
-            self._eyes.set_eye_color(QColor(color_hex))
+        if self._buddy:
+            self._buddy.set_playing(bool(getattr(snap, "is_playing", False)))
 
     def _on_state_changed(self, _event: str, state: Any) -> None:
-        self._visible = state == "idle"
-        self._sync_timers()
+        prev = self._island_state
+        self._island_state = str(state)
+        if self._buddy:
+            self._buddy.set_island_state(self._island_state)
+        if self._island_state == "expanded" and prev != "expanded":
+            self._trigger_happy(1150, pop=True)
+        elif self._island_state == "compact" and prev == "idle":
+            self._trigger_happy(750, pop=True)
+        self._sync_activity()
+
+    def _on_edge_tucked(self, _event: str, tucked: Any) -> None:
+        self._tucked = bool(tucked)
+        if not self._tucked:
+            self._trigger_blink()
+        self._sync_activity()
+
+    def _on_hover_changed(self, _event: str, hovered: Any) -> None:
+        self._hovered = bool(hovered)
+        if self._hovered:
+            self._update_cursor_gaze()
+            if not self._anim_timer.isActive():
+                self._anim_timer.start()
+        else:
+            if self._buddy:
+                self._buddy.set_target_gaze(0.25, -0.18)
+                self._kick_anim()
+
+    def _on_interacted(self, _event: str, _kind: Any) -> None:
+        self._trigger_happy(800, pop=True)
 
     def _on_paused(self, _event: str, paused: Any) -> None:
-        self._visible = not bool(paused)
-        self._sync_timers()
+        self._paused = bool(paused)
+        self._sync_activity()
 
-    def _sync_timers(self) -> None:
-        if self._visible and self._eyes is not None:
-            if not self._timer.isActive():
-                self._timer.start()
-            if not self._blink_timer.isActive():
-                self._blink_timer.start()
-        else:
-            self._timer.stop()
-            self._blink_timer.stop()
+    def _is_alive_on_screen(self) -> bool:
+        return (
+            self._buddy is not None
+            and not self._paused
+            and not self._tucked
+            and self._island_state != "hidden"
+        )
 
-    def _tick(self) -> None:
-        if self._eyes is None or not self._eyes.isVisible():
+    def _sync_activity(self) -> None:
+        if not self._is_alive_on_screen():
+            self._anim_timer.stop()
+            self._ambient_timer.stop()
+            self._happy_reset_timer.stop()
             return
-        cx, cy = get_cursor_pos()
-        top_left = self._eyes.mapToGlobal(self._eyes.rect().center())
-        dx = cx - top_left.x()
-        dy = cy - top_left.y()
+        if not self._ambient_timer.isActive():
+            self._ambient_timer.start(random.randint(2200, 4200))
+
+    def _kick_anim(self) -> None:
+        if self._is_alive_on_screen() and not self._anim_timer.isActive():
+            self._anim_timer.start()
+
+    def _update_cursor_gaze(self) -> None:
+        if not self._buddy or not self._buddy.isVisible():
+            return
+        cur = QCursor.pos()
+        center = self._buddy.mapToGlobal(self._buddy.rect().center())
+        dx = float(cur.x() - center.x())
+        dy = float(cur.y() - center.y())
         dist = max(1.0, math.hypot(dx, dy))
-        scale = min(1.0, dist / 260.0)
-        self._eyes.set_gaze((dx / dist) * scale, (dy / dist) * scale)
-        self._eyes.step_animation()
+        scale = min(1.0, dist / 180.0)
+        self._buddy.set_target_gaze((dx / dist) * scale, (dy / dist) * scale)
 
-    def _do_blink(self) -> None:
-        if self._eyes is None or not self._eyes.isVisible():
+    def _on_anim_tick(self) -> None:
+        if not self._is_alive_on_screen() or self._buddy is None:
+            self._anim_timer.stop()
             return
-        self._eyes.trigger_blink(True)
-        QTimer.singleShot(130, lambda: self._eyes.trigger_blink(False) if self._eyes else None)
+        if self._hovered:
+            self._update_cursor_gaze()
+        still_moving = self._buddy.step()
+        if not still_moving and not self._hovered:
+            self._anim_timer.stop()
+
+    def _on_ambient_tick(self) -> None:
+        if not self._is_alive_on_screen() or self._buddy is None:
+            return
+        if not self._hovered:
+            if random.random() < 0.65:
+                self._trigger_blink()
+            else:
+                # Subtle curious glance
+                gx = random.uniform(-0.55, 0.55)
+                gy = random.uniform(-0.35, 0.20)
+                self._buddy.set_target_gaze(gx, gy)
+                self._kick_anim()
+        self._ambient_timer.start(random.randint(2400, 4600))
+
+    def _trigger_blink(self) -> None:
+        if not self._buddy or not self._is_alive_on_screen():
+            return
+        self._buddy.set_target_blink(1.0)
+        self._kick_anim()
+        QTimer.singleShot(
+            135,
+            lambda: (self._buddy.set_target_blink(0.0), self._kick_anim())
+            if self._buddy
+            else None,
+        )
+
+    def _trigger_happy(self, duration_ms: int, pop: bool = False) -> None:
+        if not self._buddy or not self._is_alive_on_screen():
+            return
+        self._buddy.set_target_happy(1.0, pop=pop)
+        self._kick_anim()
+        self._happy_reset_timer.start(duration_ms)
+
+    def _end_happy(self) -> None:
+        if self._buddy:
+            self._buddy.set_target_happy(0.0)
+            self._kick_anim()

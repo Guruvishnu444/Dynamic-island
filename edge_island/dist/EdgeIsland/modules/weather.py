@@ -15,30 +15,31 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
+from edge_island.ui.widgets.icons import make_icon
 
 log = get_logger("modules.weather")
 
 _WMO_MAP: dict[int, tuple[str, str]] = {
-    0: ("☀️", "Clear"),
-    1: ("🌤️", "Mostly Clear"),
-    2: ("⛅", "Partly Cloudy"),
-    3: ("☁️", "Overcast"),
-    45: ("🌫️", "Fog"),
-    48: ("🌫️", "Rime Fog"),
-    51: ("🌦️", "Light Drizzle"),
-    53: ("🌦️", "Drizzle"),
-    55: ("🌧️", "Dense Drizzle"),
-    61: ("🌧️", "Light Rain"),
-    63: ("🌧️", "Rain"),
-    65: ("⛈️", "Heavy Rain"),
-    71: ("🌨️", "Snow"),
-    80: ("🌦️", "Showers"),
-    95: ("⛈️", "Thunderstorm"),
+    0: ("Clear", "Clear"),
+    1: ("Clear", "Mostly Clear"),
+    2: ("Cloudy", "Partly Cloudy"),
+    3: ("Cloudy", "Overcast"),
+    45: ("Fog", "Fog"),
+    48: ("Fog", "Rime Fog"),
+    51: ("Drizzle", "Light Drizzle"),
+    53: ("Drizzle", "Drizzle"),
+    55: ("Drizzle", "Dense Drizzle"),
+    61: ("Rain", "Light Rain"),
+    63: ("Rain", "Rain"),
+    65: ("Rain", "Heavy Rain"),
+    71: ("Snow", "Snow"),
+    80: ("Showers", "Showers"),
+    95: ("Storm", "Thunderstorm"),
 }
 
 
 def _wmo_info(code: int) -> tuple[str, str]:
-    return _WMO_MAP.get(code, ("🌡️", f"Code {code}"))
+    return _WMO_MAP.get(code, ("Weather", f"Code {code}"))
 
 
 class _WeatherSignals(QObject):
@@ -71,7 +72,8 @@ class WeatherModule(IslandModule):
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
-        self._cache_file = ctx.app_dir / "cache" / "weather.json"
+        data_dir = ctx.data_dir or ctx.app_dir
+        self._cache_file = data_dir / "weather.json"
         self._cache_file.parent.mkdir(parents=True, exist_ok=True)
         if self._cache_file.exists():
             try:
@@ -98,12 +100,20 @@ class WeatherModule(IslandModule):
             self._net_btn = QPushButton("Online: OFF")
             self._net_btn.setFixedHeight(22)
             self._net_btn.clicked.connect(self._toggle_network)
-            ref_btn = QPushButton("↻")
-            ref_btn.setFixedSize(24, 22)
-            ref_btn.clicked.connect(self.refresh)
+            self._ref_btn = QPushButton("")
+            self._ref_btn.setFixedSize(24, 22)
+            self._ref_btn.setToolTip("Refresh weather")
+            self._ref_btn.setIcon(
+                make_icon(
+                    "refresh",
+                    str(self.ctx.theme.data.get("text_primary", "#F4F6FB")) if self.ctx else "#F4F6FB",
+                    13,
+                )
+            )
+            self._ref_btn.clicked.connect(self.refresh)
             top.addWidget(self._city_lbl, 1)
             top.addWidget(self._net_btn)
-            top.addWidget(ref_btn)
+            top.addWidget(self._ref_btn)
             root.addLayout(top)
 
             self._temp_lbl = QLabel("--°")
@@ -215,7 +225,7 @@ class WeatherModule(IslandModule):
         hum = cur.get("relative_humidity_2m", "--")
         wind = cur.get("wind_speed_10m", "--")
 
-        self._temp_lbl.setText(f"{icon} {temp}{unit_sym}")
+        self._temp_lbl.setText(f"{temp}{unit_sym}")
         self._cond_lbl.setText(f"{desc} · Feels {feels}{unit_sym} · {hum}% RH · {wind} km/h")
 
         daily = self._data.get("daily", {})
@@ -225,6 +235,6 @@ class WeatherModule(IslandModule):
         codes = daily.get("weather_code", [])
         parts = []
         for i in range(min(3, len(dates), len(hi), len(lo), len(codes))):
-            d_icon, _ = _wmo_info(int(codes[i]))
-            parts.append(f"{dates[i][5:]}: {d_icon} {lo[i]}..{hi[i]}{unit_sym}")
+            d_tag, _ = _wmo_info(int(codes[i]))
+            parts.append(f"{dates[i][5:]}: {d_tag} {lo[i]}..{hi[i]}{unit_sym}")
         self._forecast_lbl.setText("   |   ".join(parts))

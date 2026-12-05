@@ -2,26 +2,6 @@
    "D:\\vishnu's  website files\\Edge "
    'Island\\edge_island\\build\\EdgeIsland\\EdgeIsland.exe',
    'EXECUTABLE'),
-  ('PIL\\_avif.cp312-win_amd64.pyd',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_avif.cp312-win_amd64.pyd',
-   'EXTENSION'),
-  ('PIL\\_imaging.cp312-win_amd64.pyd',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_imaging.cp312-win_amd64.pyd',
-   'EXTENSION'),
-  ('PIL\\_imagingcms.cp312-win_amd64.pyd',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_imagingcms.cp312-win_amd64.pyd',
-   'EXTENSION'),
-  ('PIL\\_imagingtk.cp312-win_amd64.pyd',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_imagingtk.cp312-win_amd64.pyd',
-   'EXTENSION'),
-  ('PIL\\_webp.cp312-win_amd64.pyd',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_webp.cp312-win_amd64.pyd',
-   'EXTENSION'),
   ('PySide6\\MSVCP140.dll',
    "D:\\vishnu's  website files\\Edge "
    'Island\\.venv\\Lib\\site-packages\\PySide6\\MSVCP140.dll',
@@ -620,9 +600,6 @@
   ('_decimal.pyd',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_decimal.pyd',
    'EXTENSION'),
-  ('_elementtree.pyd',
-   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_elementtree.pyd',
-   'EXTENSION'),
   ('_hashlib.pyd',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\_hashlib.pyd',
    'EXTENSION'),
@@ -667,107 +644,6 @@
   ('libssl-3-x64.dll',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\libssl-3-x64.dll',
    'BINARY'),
-  ('modules\\__init__.py',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__init__.py',
-   'DATA'),
-  ('modules\\__pycache__\\__init__.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\__init__.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\clipboard.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\clipboard.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\clock.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\clock.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\lyrics.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\lyrics.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\mascot.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\mascot.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\media.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\media.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\notifications.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\notifications.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\quick_apps.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\quick_apps.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\system_stats.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\system_stats.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\timer.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\timer.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\visualizer.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\visualizer.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\volume.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\volume.cpython-312.pyc',
-   'DATA'),
-  ('modules\\__pycache__\\weather.cpython-312.pyc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\__pycache__\\weather.cpython-312.pyc',
-   'DATA'),
-  ('modules\\_example_plugin.py',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\_example_plugin.py',
-   'DATA'),
-  ('modules\\clipboard.py',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\clipboard.py',
-   'DATA'),
-  ('modules\\clock.py',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\clock.py",
-   'DATA'),
-  ('modules\\lyrics.py',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\lyrics.py",
-   'DATA'),
-  ('modules\\mascot.py',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\mascot.py",
-   'DATA'),
-  ('modules\\media.py',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\media.py",
-   'DATA'),
-  ('modules\\notifications.py',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\notifications.py',
-   'DATA'),
-  ('modules\\quick_apps.py',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\quick_apps.py',
-   'DATA'),
-  ('modules\\system_stats.py',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\system_stats.py',
-   'DATA'),
-  ('modules\\timer.py',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\timer.py",
-   'DATA'),
-  ('modules\\visualizer.py',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\visualizer.py',
-   'DATA'),
-  ('modules\\volume.py',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\volume.py",
-   'DATA'),
-  ('modules\\weather.py',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\weather.py",
-   'DATA'),
   ('numpy-2.5.5.dist-info\\DELVEWHEEL',
    "D:\\vishnu's  website files\\Edge "
    'Island\\.venv\\Lib\\site-packages\\numpy-2.5.5.dist-info\\DELVEWHEEL',
@@ -960,17 +836,13 @@
    "D:\\vishnu's  website files\\Edge "
    'Island\\.venv\\Lib\\site-packages\\shiboken6\\shiboken6.abi3.dll',
    'BINARY'),
-  ('themes\\cyber_neon.json',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\themes\\cyber_neon.json',
-   'DATA'),
   ('themes\\default.json',
    "D:\\vishnu's  website files\\Edge "
    'Island\\edge_island\\themes\\default.json',
    'DATA'),
-  ('themes\\frosted_light.json',
+  ('themes\\mono_white.json',
    "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\themes\\frosted_light.json',
+   'Island\\edge_island\\themes\\mono_white.json',
    'DATA'),
   ('unicodedata.pyd',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs\\unicodedata.pyd',

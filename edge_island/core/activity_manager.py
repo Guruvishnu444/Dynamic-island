@@ -29,7 +29,6 @@ class Activity:
     compact_widget: Optional[QWidget] = None
     widget_factory: Optional[Callable[[], QWidget]] = None
     duration_ms: int = 0
-    tint_color: Optional[str] = None
     progress: Optional[float] = None
     created_at: float = field(default_factory=time.monotonic)
     expires_at: Optional[float] = None

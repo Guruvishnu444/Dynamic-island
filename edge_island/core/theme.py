@@ -16,22 +16,19 @@ from edge_island.core.logger import get_logger
 log = get_logger("theme")
 
 DEFAULT_THEME: dict[str, Any] = {
-    "name": "Obsidian Midnight",
-    "background": "#0E1015",
-    "background_alt": "#181C24",
-    "surface": "#222733",
-    "border": "#2E3546",
-    "text_primary": "#F4F6FB",
-    "text_secondary": "#9CA6BC",
-    "accent": "#5B8CFF",
-    "accent_alt": "#8B5CF6",
-    "success": "#34D399",
-    "warning": "#FBBF24",
-    "danger": "#F87171",
-    "glow_color": "#5B8CFF",
-    "shadow_color": "#000000",
-    "opacity": 0.94,
-    "album_tint_strength": 0.45,
+    "name": "Mono Black",
+    "background": "#000000",
+    "background_alt": "#0D0D0D",
+    "surface": "#1A1A1A",
+    "border": "#2E2E2E",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#9A9A9A",
+    "accent": "#FFFFFF",
+    "accent_alt": "#D4D4D4",
+    "success": "#FFFFFF",
+    "warning": "#CCCCCC",
+    "danger": "#FFFFFF",
+    "opacity": 0.96,
     "font_family": "Segoe UI Variable, Segoe UI, sans-serif",
     "font_size_sm": 11,
     "font_size_md": 13,
@@ -178,7 +175,7 @@ class ThemeManager(QObject):
         QToolTip {{
             background-color: {d['background_alt']};
             color: {d['text_primary']};
-            border: 1px solid {d['border']};
+            border: none;
             border-radius: 6px;
             padding: 4px 8px;
             font-size: {d['font_size_sm']}px;
@@ -186,7 +183,7 @@ class ThemeManager(QObject):
         QPushButton {{
             background-color: {d['surface']};
             color: {d['text_primary']};
-            border: 1px solid {d['border']};
+            border: none;
             border-radius: 8px;
             padding: 4px 10px;
             font-weight: 500;
@@ -194,41 +191,35 @@ class ThemeManager(QObject):
         }}
         QPushButton:hover {{
             background-color: {d['accent']};
-            border-color: {d['accent']};
             color: {accent_fg};
         }}
         QPushButton:pressed {{
             background-color: {d['accent_alt']};
-            border-color: {d['accent_alt']};
             color: {accent_alt_fg};
         }}
         QPushButton:focus-visible {{
-            border: 1.5px solid {d['accent']};
+            background-color: {d['background_alt']};
         }}
         QPushButton:checked {{
             background-color: {d['accent']};
-            border-color: {d['accent']};
             color: {accent_fg};
         }}
         QPushButton:disabled {{
             background-color: {disabled_bg};
-            border-color: transparent;
             color: {d['text_secondary']};
         }}
         QPushButton[flatHeader="true"] {{
             background-color: transparent;
-            border: 1px solid transparent;
+            border: none;
             border-radius: 8px;
             padding: 0px;
         }}
         QPushButton[flatHeader="true"]:hover {{
             background-color: {d['surface']};
-            border-color: {d['border']};
             color: {d['text_primary']};
         }}
         QPushButton[flatHeader="true"]:pressed {{
             background-color: {d['accent']};
-            border-color: {d['accent']};
             color: {accent_fg};
         }}
         QProgressBar {{
@@ -244,12 +235,12 @@ class ThemeManager(QObject):
         QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
             background-color: {d['surface']};
             color: {d['text_primary']};
-            border: 1px solid {d['border']};
+            border: none;
             border-radius: 8px;
             padding: 4px 8px;
         }}
         QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
-            border: 1.5px solid {d['accent']};
+            background-color: {d['background_alt']};
         }}
         QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
             background-color: {disabled_bg};
@@ -262,7 +253,7 @@ class ThemeManager(QObject):
         QComboBox QAbstractItemView {{
             background-color: {d['background_alt']};
             color: {d['text_primary']};
-            border: 1px solid {d['border']};
+            border: none;
             border-radius: 8px;
             selection-background-color: {d['accent']};
             selection-color: {accent_fg};
@@ -312,7 +303,7 @@ class ThemeManager(QObject):
         }}
         QSlider::handle:horizontal {{
             background: {d['text_primary']};
-            border: 1px solid {d['border']};
+            border: none;
             width: 13px;
             height: 13px;
             margin: -4px 0;
@@ -320,7 +311,6 @@ class ThemeManager(QObject):
         }}
         QSlider::handle:horizontal:hover {{
             background: {d['accent']};
-            border-color: {d['accent']};
         }}
         """
 
@@ -335,6 +325,24 @@ class ThemeManager(QObject):
         return base + f"""
         QWidget#SettingsRoot {{
             background-color: {d['background']};
+        }}
+        QWidget#SettingsRoot QPushButton {{
+            border: 1px solid {d['border']};
+        }}
+        QWidget#SettingsRoot QPushButton:hover {{
+            border-color: {d['accent']};
+        }}
+        QWidget#SettingsRoot QLineEdit,
+        QWidget#SettingsRoot QComboBox,
+        QWidget#SettingsRoot QSpinBox,
+        QWidget#SettingsRoot QDoubleSpinBox {{
+            border: 1px solid {d['border']};
+        }}
+        QWidget#SettingsRoot QLineEdit:focus,
+        QWidget#SettingsRoot QComboBox:focus,
+        QWidget#SettingsRoot QSpinBox:focus,
+        QWidget#SettingsRoot QDoubleSpinBox:focus {{
+            border: 1.5px solid {d['accent']};
         }}
         QFrame#HeaderBar, QFrame#FooterBar {{
             background-color: {card_bg};

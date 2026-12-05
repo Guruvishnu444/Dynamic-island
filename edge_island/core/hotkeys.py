@@ -6,7 +6,7 @@ import ctypes
 from ctypes import wintypes
 from typing import Any, Callable, Optional
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QObject
+from PySide6.QtCore import QAbstractNativeEventFilter, QObject, QTimer
 from PySide6.QtWidgets import QApplication
 
 from edge_island.core.config import ConfigManager
@@ -129,6 +129,12 @@ class HotkeyManager(QObject):
         self._config = config
         self._bus = event_bus
         self._registered: dict[int, str] = {}
+        self.statuses: dict[str, dict[str, Any]] = {}
+        self._pending_retry: list[tuple[str, str, int, int]] = []
+        self._retry_timer = QTimer(self)
+        self._retry_timer.setSingleShot(True)
+        self._retry_timer.setInterval(500)
+        self._retry_timer.timeout.connect(self._retry_failed)
         self._next_id = 100
         self._filter = _WinHotkeyFilter(self._handle_hotkey)
 
@@ -141,26 +147,69 @@ class HotkeyManager(QObject):
 
     def register_from_config(self) -> None:
         """Unregister previous hotkeys and register all entries in config.hotkeys."""
+        self._retry_timer.stop()
+        self._pending_retry.clear()
         self.unregister_all()
+        self.statuses.clear()
         hotkeys = self._config.get("hotkeys", default={})
         if not isinstance(hotkeys, dict):
             return
 
+        seen_combos: dict[str, str] = {}
         for action, combo in hotkeys.items():
-            if not combo:
+            combo_str = str(combo or "").strip()
+            if not combo_str:
+                self.statuses[action] = {"combo": "", "ok": False, "error": 0, "message": "Disabled"}
                 continue
-            parsed = parse_hotkey(str(combo))
+            norm = "+".join(p.strip().lower() for p in combo_str.split("+") if p.strip())
+            if norm in seen_combos:
+                msg = f"Duplicate of '{seen_combos[norm]}'"
+                self.statuses[action] = {"combo": combo_str, "ok": False, "error": -1, "message": msg}
+                log.warning("Hotkey conflict for %s ('%s'): %s", action, combo_str, msg)
+                continue
+            seen_combos[norm] = action
+
+            parsed = parse_hotkey(combo_str)
             if parsed is None:
+                self.statuses[action] = {"combo": combo_str, "ok": False, "error": -2, "message": "Invalid shortcut"}
                 continue
             mods, vk = parsed
             hk_id = self._next_id
             self._next_id += 1
             if user32.RegisterHotKey(None, hk_id, mods, vk):
                 self._registered[hk_id] = action
-                log.debug("Registered hotkey %s -> %s (id=%d)", combo, action, hk_id)
+                self.statuses[action] = {"combo": combo_str, "ok": True, "error": 0, "message": "Registered"}
+                log.info("Registered hotkey '%s' for %s (id=%d)", combo_str, action, hk_id)
             else:
                 err = ctypes.get_last_error()
-                log.warning("Failed to register hotkey '%s' for %s (err=%d)", combo, action, err)
+                self._pending_retry.append((action, combo_str, mods, vk))
+                self.statuses[action] = {
+                    "combo": combo_str,
+                    "ok": False,
+                    "error": err,
+                    "message": f"Retrying (err={err})...",
+                }
+
+        if self._pending_retry:
+            self._retry_timer.start()
+        self._bus.emit("hotkey_statuses_updated", dict(self.statuses))
+
+    def _retry_failed(self) -> None:
+        items = list(self._pending_retry)
+        self._pending_retry.clear()
+        for action, combo_str, mods, vk in items:
+            hk_id = self._next_id
+            self._next_id += 1
+            if user32.RegisterHotKey(None, hk_id, mods, vk):
+                self._registered[hk_id] = action
+                self.statuses[action] = {"combo": combo_str, "ok": True, "error": 0, "message": "Registered"}
+                log.info("Registered hotkey '%s' for %s on retry (id=%d)", combo_str, action, hk_id)
+            else:
+                err = ctypes.get_last_error()
+                msg = "In use by another app (err=1409)" if err == 1409 else f"Unavailable (err={err})"
+                self.statuses[action] = {"combo": combo_str, "ok": False, "error": err, "message": msg}
+                log.warning("Hotkey '%s' for %s failed: %s", combo_str, action, msg)
+        self._bus.emit("hotkey_statuses_updated", dict(self.statuses))
 
     def unregister_all(self) -> None:
         for hk_id in list(self._registered.keys()):
@@ -168,6 +217,7 @@ class HotkeyManager(QObject):
         self._registered.clear()
 
     def stop(self) -> None:
+        self._retry_timer.stop()
         self.unregister_all()
         qt_app = QApplication.instance()
         if qt_app is not None:
@@ -182,18 +232,16 @@ class HotkeyManager(QObject):
 
         if action == "toggle_island":
             self._bus.emit("island_toggle_visible", None)
+        elif action == "hide_show":
+            self._bus.emit("island_hide_show_hotkey", None)
         elif action == "play_pause":
             self._bus.emit("media_action", "play_pause")
         elif action == "next_track":
             self._bus.emit("media_action", "next")
         elif action == "prev_track":
             self._bus.emit("media_action", "prev")
-        elif action == "volume_up":
-            step = int(self._config.get("behavior", "scroll_step", default=4))
-            self._bus.emit("volume_delta", step)
-        elif action == "volume_down":
-            step = int(self._config.get("behavior", "scroll_step", default=4))
-            self._bus.emit("volume_delta", -step)
+        elif action == "quick_note":
+            self._bus.emit("quick_note_requested", None)
 
     def _on_config_reloaded(self, _event: str, _data: Any) -> None:
         self.register_from_config()

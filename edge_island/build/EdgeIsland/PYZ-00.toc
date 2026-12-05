@@ -1,306 +1,6 @@
 ("D:\\vishnu's  website files\\Edge "
  'Island\\edge_island\\build\\EdgeIsland\\PYZ-00.pyz',
- [('PIL',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\__init__.py',
-   'PYMODULE'),
-  ('PIL.AvifImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\AvifImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.BlpImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\BlpImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.BmpImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\BmpImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.BufrStubImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\BufrStubImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.CurImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\CurImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.DcxImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\DcxImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.DdsImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\DdsImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.EpsImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\EpsImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.ExifTags',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ExifTags.py',
-   'PYMODULE'),
-  ('PIL.FitsImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\FitsImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.FliImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\FliImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.FpxImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\FpxImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.FtexImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\FtexImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.GbrImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\GbrImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.GifImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\GifImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.GimpGradientFile',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\GimpGradientFile.py',
-   'PYMODULE'),
-  ('PIL.GimpPaletteFile',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\GimpPaletteFile.py',
-   'PYMODULE'),
-  ('PIL.GribStubImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\GribStubImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.Hdf5StubImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\Hdf5StubImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.IcnsImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\IcnsImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.IcoImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\IcoImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.ImImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.Image',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\Image.py',
-   'PYMODULE'),
-  ('PIL.ImageChops',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageChops.py',
-   'PYMODULE'),
-  ('PIL.ImageCms',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageCms.py',
-   'PYMODULE'),
-  ('PIL.ImageColor',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageColor.py',
-   'PYMODULE'),
-  ('PIL.ImageFile',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageFile.py',
-   'PYMODULE'),
-  ('PIL.ImageFilter',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageFilter.py',
-   'PYMODULE'),
-  ('PIL.ImageMode',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageMode.py',
-   'PYMODULE'),
-  ('PIL.ImageOps',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageOps.py',
-   'PYMODULE'),
-  ('PIL.ImagePalette',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImagePalette.py',
-   'PYMODULE'),
-  ('PIL.ImageQt',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageQt.py',
-   'PYMODULE'),
-  ('PIL.ImageSequence',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageSequence.py',
-   'PYMODULE'),
-  ('PIL.ImageShow',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageShow.py',
-   'PYMODULE'),
-  ('PIL.ImageTk',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageTk.py',
-   'PYMODULE'),
-  ('PIL.ImageWin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImageWin.py',
-   'PYMODULE'),
-  ('PIL.ImtImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\ImtImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.IptcImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\IptcImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.Jpeg2KImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\Jpeg2KImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.JpegImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\JpegImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.JpegPresets',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\JpegPresets.py',
-   'PYMODULE'),
-  ('PIL.McIdasImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\McIdasImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.MicImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\MicImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.MpegImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\MpegImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.MpoImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\MpoImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.MspImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\MspImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.PaletteFile',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PaletteFile.py',
-   'PYMODULE'),
-  ('PIL.PalmImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PalmImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.PcdImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PcdImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.PcxImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PcxImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.PdfImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PdfImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.PdfParser',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PdfParser.py',
-   'PYMODULE'),
-  ('PIL.PixarImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PixarImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.PngImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PngImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.PpmImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PpmImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.PsdImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\PsdImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.QoiImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\QoiImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.SgiImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\SgiImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.SpiderImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\SpiderImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.SunImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\SunImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.TgaImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\TgaImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.TiffImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\TiffImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.TiffTags',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\TiffTags.py',
-   'PYMODULE'),
-  ('PIL.WebPImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\WebPImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.WmfImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\WmfImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.XVThumbImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\XVThumbImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.XbmImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\XbmImagePlugin.py',
-   'PYMODULE'),
-  ('PIL.XpmImagePlugin',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\XpmImagePlugin.py',
-   'PYMODULE'),
-  ('PIL._binary',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_binary.py',
-   'PYMODULE'),
-  ('PIL._deprecate',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_deprecate.py',
-   'PYMODULE'),
-  ('PIL._typing',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_typing.py',
-   'PYMODULE'),
-  ('PIL._util',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_util.py',
-   'PYMODULE'),
-  ('PIL._version',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\_version.py',
-   'PYMODULE'),
-  ('PIL.features',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\PIL\\features.py',
-   'PYMODULE'),
-  ('PySide6',
+ [('PySide6',
    "D:\\vishnu's  website files\\Edge "
    'Island\\.venv\\Lib\\site-packages\\PySide6\\__init__.py',
    'PYMODULE'),
@@ -473,205 +173,6 @@
   ('codeop',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\codeop.py',
    'PYMODULE'),
-  ('colorsys',
-   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\colorsys.py',
-   'PYMODULE'),
-  ('comtypes',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\__init__.py',
-   'PYMODULE'),
-  ('comtypes.GUID',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\GUID.py',
-   'PYMODULE'),
-  ('comtypes._comobject',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_comobject.py',
-   'PYMODULE'),
-  ('comtypes._memberspec',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_memberspec.py',
-   'PYMODULE'),
-  ('comtypes._meta',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_meta.py',
-   'PYMODULE'),
-  ('comtypes._npsupport',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_npsupport.py',
-   'PYMODULE'),
-  ('comtypes._post_coinit',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_post_coinit\\__init__.py',
-   'PYMODULE'),
-  ('comtypes._post_coinit._cominterface_meta_patcher',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_post_coinit\\_cominterface_meta_patcher.py',
-   'PYMODULE'),
-  ('comtypes._post_coinit.activeobj',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_post_coinit\\activeobj.py',
-   'PYMODULE'),
-  ('comtypes._post_coinit.bstr',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_post_coinit\\bstr.py',
-   'PYMODULE'),
-  ('comtypes._post_coinit.instancemethod',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_post_coinit\\instancemethod.py',
-   'PYMODULE'),
-  ('comtypes._post_coinit.misc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_post_coinit\\misc.py',
-   'PYMODULE'),
-  ('comtypes._post_coinit.unknwn',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_post_coinit\\unknwn.py',
-   'PYMODULE'),
-  ('comtypes._safearray',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_safearray.py',
-   'PYMODULE'),
-  ('comtypes._tlib_version_checker',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_tlib_version_checker.py',
-   'PYMODULE'),
-  ('comtypes._vtbl',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\_vtbl.py',
-   'PYMODULE'),
-  ('comtypes.automation',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\automation.py',
-   'PYMODULE'),
-  ('comtypes.client',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\__init__.py',
-   'PYMODULE'),
-  ('comtypes.client._activeobj',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\_activeobj.py',
-   'PYMODULE'),
-  ('comtypes.client._code_cache',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\_code_cache.py',
-   'PYMODULE'),
-  ('comtypes.client._constants',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\_constants.py',
-   'PYMODULE'),
-  ('comtypes.client._create',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\_create.py',
-   'PYMODULE'),
-  ('comtypes.client._events',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\_events.py',
-   'PYMODULE'),
-  ('comtypes.client._generate',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\_generate.py',
-   'PYMODULE'),
-  ('comtypes.client._managing',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\_managing.py',
-   'PYMODULE'),
-  ('comtypes.client.dynamic',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\dynamic.py',
-   'PYMODULE'),
-  ('comtypes.client.lazybind',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\client\\lazybind.py',
-   'PYMODULE'),
-  ('comtypes.connectionpoints',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\connectionpoints.py',
-   'PYMODULE'),
-  ('comtypes.errorinfo',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\errorinfo.py',
-   'PYMODULE'),
-  ('comtypes.hresult',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\hresult.py',
-   'PYMODULE'),
-  ('comtypes.messageloop',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\messageloop.py',
-   'PYMODULE'),
-  ('comtypes.patcher',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\patcher.py',
-   'PYMODULE'),
-  ('comtypes.persist',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\persist.py',
-   'PYMODULE'),
-  ('comtypes.safearray',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\safearray.py',
-   'PYMODULE'),
-  ('comtypes.server',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\server\\__init__.py',
-   'PYMODULE'),
-  ('comtypes.stream',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\stream.py',
-   'PYMODULE'),
-  ('comtypes.tools',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\__init__.py',
-   'PYMODULE'),
-  ('comtypes.tools.codegenerator',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\codegenerator\\__init__.py',
-   'PYMODULE'),
-  ('comtypes.tools.codegenerator.codegenerator',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\codegenerator\\codegenerator.py',
-   'PYMODULE'),
-  ('comtypes.tools.codegenerator.heads',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\codegenerator\\heads.py',
-   'PYMODULE'),
-  ('comtypes.tools.codegenerator.helpers',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\codegenerator\\helpers.py',
-   'PYMODULE'),
-  ('comtypes.tools.codegenerator.modulenamer',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\codegenerator\\modulenamer.py',
-   'PYMODULE'),
-  ('comtypes.tools.codegenerator.namespaces',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\codegenerator\\namespaces.py',
-   'PYMODULE'),
-  ('comtypes.tools.codegenerator.packing',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\codegenerator\\packing.py',
-   'PYMODULE'),
-  ('comtypes.tools.codegenerator.typeannotator',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\codegenerator\\typeannotator.py',
-   'PYMODULE'),
-  ('comtypes.tools.tlbparser',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\tlbparser.py',
-   'PYMODULE'),
-  ('comtypes.tools.typedesc',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\typedesc.py',
-   'PYMODULE'),
-  ('comtypes.tools.typedesc_base',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\tools\\typedesc_base.py',
-   'PYMODULE'),
-  ('comtypes.typeinfo',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\comtypes\\typeinfo.py',
-   'PYMODULE'),
   ('concurrent',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\concurrent\\__init__.py',
    'PYMODULE'),
@@ -783,8 +284,9 @@
    "D:\\vishnu's  website files\\Edge "
    'Island\\edge_island\\modules\\clipboard.py',
    'PYMODULE'),
-  ('edge_island.modules.clock',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\clock.py",
+  ('edge_island.modules.file_tray',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\modules\\file_tray.py',
    'PYMODULE'),
   ('edge_island.modules.lyrics',
    "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\lyrics.py",
@@ -799,9 +301,9 @@
    "D:\\vishnu's  website files\\Edge "
    'Island\\edge_island\\modules\\notifications.py',
    'PYMODULE'),
-  ('edge_island.modules.quick_apps',
+  ('edge_island.modules.sticky_notes',
    "D:\\vishnu's  website files\\Edge "
-   'Island\\edge_island\\modules\\quick_apps.py',
+   'Island\\edge_island\\modules\\sticky_notes.py',
    'PYMODULE'),
   ('edge_island.modules.system_stats',
    "D:\\vishnu's  website files\\Edge "
@@ -813,9 +315,6 @@
   ('edge_island.modules.visualizer',
    "D:\\vishnu's  website files\\Edge "
    'Island\\edge_island\\modules\\visualizer.py',
-   'PYMODULE'),
-  ('edge_island.modules.volume',
-   "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\volume.py",
    'PYMODULE'),
   ('edge_island.modules.weather',
    "D:\\vishnu's  website files\\Edge Island\\edge_island\\modules\\weather.py",
@@ -834,6 +333,10 @@
   ('edge_island.ui.widgets.color_button',
    "D:\\vishnu's  website files\\Edge "
    'Island\\edge_island\\ui\\widgets\\color_button.py',
+   'PYMODULE'),
+  ('edge_island.ui.widgets.icons',
+   "D:\\vishnu's  website files\\Edge "
+   'Island\\edge_island\\ui\\widgets\\icons.py',
    'PYMODULE'),
   ('email',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\email\\__init__.py',
@@ -1712,66 +1215,6 @@
    "D:\\vishnu's  website files\\Edge "
    'Island\\.venv\\Lib\\site-packages\\pyaudiowpatch\\__init__.py',
    'PYMODULE'),
-  ('pycaw',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\__init__.py',
-   'PYMODULE'),
-  ('pycaw.api',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\__init__.py',
-   'PYMODULE'),
-  ('pycaw.api.audioclient',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\audioclient\\__init__.py',
-   'PYMODULE'),
-  ('pycaw.api.audioclient.depend',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\audioclient\\depend.py',
-   'PYMODULE'),
-  ('pycaw.api.audiopolicy',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\audiopolicy\\__init__.py',
-   'PYMODULE'),
-  ('pycaw.api.endpointvolume',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\endpointvolume\\__init__.py',
-   'PYMODULE'),
-  ('pycaw.api.endpointvolume.depend',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\endpointvolume\\depend.py',
-   'PYMODULE'),
-  ('pycaw.api.mmdeviceapi',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\mmdeviceapi\\__init__.py',
-   'PYMODULE'),
-  ('pycaw.api.mmdeviceapi.depend',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\mmdeviceapi\\depend\\__init__.py',
-   'PYMODULE'),
-  ('pycaw.api.mmdeviceapi.depend.structures',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\mmdeviceapi\\depend\\structures.py',
-   'PYMODULE'),
-  ('pycaw.api.policyconfig',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\api\\policyconfig\\__init__.py',
-   'PYMODULE'),
-  ('pycaw.callbacks',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\callbacks.py',
-   'PYMODULE'),
-  ('pycaw.constants',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\constants.py',
-   'PYMODULE'),
-  ('pycaw.pycaw',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\pycaw.py',
-   'PYMODULE'),
-  ('pycaw.utils',
-   "D:\\vishnu's  website files\\Edge "
-   'Island\\.venv\\Lib\\site-packages\\pycaw\\utils.py',
-   'PYMODULE'),
   ('pydoc',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\pydoc.py',
    'PYMODULE'),
@@ -1978,21 +1421,6 @@
    'PYMODULE'),
   ('xml',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\xml\\__init__.py',
-   'PYMODULE'),
-  ('xml.etree',
-   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\xml\\etree\\__init__.py',
-   'PYMODULE'),
-  ('xml.etree.ElementInclude',
-   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\xml\\etree\\ElementInclude.py',
-   'PYMODULE'),
-  ('xml.etree.ElementPath',
-   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\xml\\etree\\ElementPath.py',
-   'PYMODULE'),
-  ('xml.etree.ElementTree',
-   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\xml\\etree\\ElementTree.py',
-   'PYMODULE'),
-  ('xml.etree.cElementTree',
-   'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\xml\\etree\\cElementTree.py',
    'PYMODULE'),
   ('xml.parsers',
    'C:\\Users\\guruv\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\xml\\parsers\\__init__.py',

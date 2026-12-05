@@ -1,11 +1,11 @@
 # Edge Island
 
-A lightweight, customizable Dynamic Island / edge dock for Windows 11 (and Windows 10) built with Python 3.12, PySide6, WinRT, pycaw, and native Win32 APIs.
+A lightweight, monochrome Dynamic Island and screen-edge blade for Windows 11 (and Windows 10) built with Python 3.12, PySide6, WinRT / signed PowerShell SMTC fallback, and native Win32 APIs.
 
 ## Quick Start
 
 ```powershell
-# Launch hidden (pythonw.exe)
+# Launch hidden (pythonw.exe / CPython)
 .\edge_island\run.ps1
 
 # Launch with console logs
@@ -14,36 +14,51 @@ A lightweight, customizable Dynamic Island / edge dock for Windows 11 (and Windo
 
 ## Features
 
-- **Island Shell**: Frameless, translucent, always-on-top, hidden from taskbar and Alt-Tab (`WS_EX_TOOLWINDOW`), DPI-aware, multi-monitor, configurable dock side (`top`, `bottom`, `left`, `right`), optional notch style, soft glow tinted by album art.
-- **Interactions**: Hover to expand, click to pin open, click outside to collapse, right-click menu, scroll over pill for volume, middle-click for play/pause, drag horizontally between module pages, drag-and-drop files/URLs onto the island to add Quick Apps.
-- **Global Hotkeys**: Configurable Win32 `RegisterHotKey` shortcuts (`Ctrl+Alt+I` toggle, `Ctrl+Alt+P` play/pause, `Ctrl+Alt+Right/Left` next/prev, `Ctrl+Alt+Up/Down` volume).
-- **Live Activity Queue**: Higher-priority transient activities (volume HUD, notifications, clipboard toast, charging, timer) temporarily take over the compact pill and return cleanly.
-- **Built-in Modules**:
-  - `media`: Event-driven Windows SMTC (`GlobalSystemMediaTransportControls`) with album art, dominant-color glow, seekable progress bar, shuffle/repeat, and multi-session switcher.
-  - `volume`: Event-driven master volume/mute HUD and per-app audio mixer (`pycaw`).
-  - `quick_apps`: Launchers for apps, folders, URLs, and scripts with icon extraction and UI reordering.
-  - `system_stats`: Battery %/ETA + charging HUD, CPU, RAM, disk, network throughput, and optional LibreHardwareMonitor temperatures.
-  - `clock`: Idle pill clock + expanded date/time card.
-  - `timer`: Countdown presets, custom timer, stopwatch, and Pomodoro cycles.
-  - `clipboard`: Event-driven history (All / Images / URLs / Text / Pinned), search, pinning, and Windows password-manager exclusion awareness.
-  - Opt-in / Off-by-default: `lyrics` (LRCLIB + disk cache), `visualizer` (WASAPI loopback FFT), `weather` (Open-Meteo, no API key), `notifications` (`UserNotificationListener`), `mascot` (cursor-tracking eyes).
-- **Live Hot-Reload & Safe Mode**: Editing `config.json` or `themes/*.json` applies immediately. Invalid `config.json` falls back to safe defaults with a notice.
+- **Always-Visible Edge Blade + Spring Pop-Up**:
+  - Idle state renders a flat rounded `120×4 px` line (configurable length, thickness, offset, color `auto` / `white` / `black` / hex, or `hide_when_idle`) inside a tiny flush `14 px` edge hit zone (`~0%` CPU, zero polling timers).
+  - Hover reveals with true damped spring physics (`Smooth`, `Snappy` 340/28, `Bouncy`, speed multiplier `0.5–2.0`, Windows 11 EcoQoS throttling disabled only while animating).
+  - Supports `primary`, `follow_mouse`, or indexed monitor; `top` / `bottom` / `left` / `right` dock sides; `pill`, `notch`, or `rounded-rect` shapes; scale `0.80–1.30`; and `X/Y` offsets.
+- **Scroll & Page Navigation**:
+  - Mouse wheel or horizontal trackpad swipe switches pages with horizontal slide transitions, `120`-unit accumulation, `220 ms` cooldown, configurable `scroll_invert` / `scroll_wrap`, clickable bottom pagination dots + `700 ms` page name badge, and `180 ms` boundary scroll chaining over lists.
+- **Flat Monochrome Surface & Themes**:
+  - Zero borders, outlines, glow, or drop shadows on the island shell and module pages. Includes **Mono Black** (`default`) and **Mono White** (`mono_white`) with theme live-reload.
+- **Built-in Modules (Default Page Order)**:
+  - `media`: SMTC chain (`winrt` -> `winsdk` -> signed hidden `powershell.exe` WindowsRuntime `AsTask` JSON-lines helper -> Win32 media keys with one-time notice).
+  - `sticky_notes`: Local atomic storage in `%LOCALAPPDATA%\EdgeIsland\notes.json` (`.bak` + corrupt recovery), Text & Checklist modes, NFKD diacritic-insensitive search, monochrome or classic palettes, `Ctrl+Alt+N` quick note, `Ctrl+Shift+V` paste-as-note, pop-out floating sticky windows (hide in fullscreen), single-timer reminders (Snooze/Done + tray alert), Markdown export, JSON backup/restore.
+  - `timer`: Countdown presets, custom timer, stopwatch, Pomodoro cycles.
+  - `system_stats`: Monochrome bars (`>=75%` bold %, `>=90%` inverted bar), charging & `<=20%` low-battery activities, network throughput, optional LibreHardwareMonitor temps.
+  - `clipboard`: In-memory by default (`persist_history = false`), password-manager exclusions respected.
+  - `file_tray`: Up to `50` file/folder path refs in `%LOCALAPPDATA%\EdgeIsland\file_tray.json`; drag over edge line to open, drag files out, dim/prune missing files.
+  - Opt-in (`enabled = false`): `lyrics` (with `sync_offset_ms` `-2000..+2000`), `weather`, `notifications`, `visualizer`, `mascot`.
+- **Live Indicators**: Camera (green) & Mic (orange) privacy dots via `CapabilityAccessManager\ConsentStore`, DND pill via `SHQueryUserNotificationState`, opt-in Caps/Num Lock pill (`GetKeyState`).
+- **Fullscreen Auto-Hide**: `hide` removes the blade and island; `minimal` keeps only the noninteractive edge blade visible. Per-process overrides are supported through `behavior.auto_hide_rules` in `config.json`.
+- **Global Hotkeys & Second-Instance IPC**: Configurable Win32 `RegisterHotKey` (`Ctrl+Alt+I` toggle, `Ctrl+Alt+D` hide/show at 0% CPU, `Ctrl+Alt+P/Left/Right` media, `Ctrl+Alt+N` quick note) with 500 ms retry & conflict status; second launch signals running instance to pop open via `QLocalSocket`.
 
-## Writing a Plugin
+## Runtime Data Location
 
-Drop any `.py` file (not starting with `_`) into `edge_island/modules/` subclassing `IslandModule`. See `edge_island/modules/_example_plugin.py` for a complete template.
+All runtime state (`logs\`, `notes.json`, `file_tray.json`, optional `clipboard_history.json`, `lyrics_cache\`, `weather.json`) is stored in `%LOCALAPPDATA%\EdgeIsland\` for both source and frozen runs. `config.json` and `themes\` stay alongside the app.
 
-## Building an Executable
+## Benchmarks (Windows 11, Python 3.12, 125% DPI)
+
+Measured via `psutil` / process working-set sampling on active Edge Island process:
+
+| State | CPU (%) | Private RAM (MB) | Working Set RSS (MB) |
+| --- | --- | --- | --- |
+| Line-only idle | `0.00%` | `44.0 MB` | `85.3 MB` |
+| Expanded view | `0.80%` | `51.5 MB` | `108.5 MB` |
+| Music playing (compact + tick) | `1.60%` | `51.3 MB` | `107.8 MB` |
+
+## Tests & Building
 
 ```powershell
+# Run pure-logic unit tests
+.\.venv\Scripts\python.exe -m pytest edge_island\tests -v
+
+# Build standalone bundle (edge_island\dist\EdgeIsland\EdgeIsland.exe)
 .\edge_island\build.ps1
 ```
 
-Outputs a standalone `--noconsole --onedir` bundle to `edge_island/dist/EdgeIsland/EdgeIsland.exe`.
+## Windows Notes
 
-## Windows Unpackaged App Notes
-
-- **Notifications**: On Windows 11, `UserNotificationListener.request_access_async()` succeeds, while `add_notification_changed` raises `ERROR_NOT_FOUND` (`-2147023728`) for unpackaged Win32 executables; Edge Island automatically falls back to lightweight 3-second async toast polling via `get_notifications_async()`.
-- **System Temperatures**: Reported only if LibreHardwareMonitor is actively running with its local web server (`127.0.0.1:8085`).
-- **Application Control / Smart App Control**: If Windows Application Control blocks unsigned `EdgeIsland.exe` or `pythonw.exe`, `run.ps1` automatically falls back to launching `.venv\Scripts\python.exe` with `-WindowStyle Hidden`.
-
+- **Application Control / Smart App Control**: On machines with Windows Smart App Control enabled, unsigned `EdgeIsland.exe` compiled by PyInstaller may be blocked at launch. Use `.\edge_island\run.ps1` (signed CPython launcher in `.venv`), where `winrt` SMTC and global hotkeys run without restriction.
+- **Notifications**: `UserNotificationListener` may report unavailable/denied for unpackaged Win32 apps depending on Windows policy and gracefully disables itself with a status message.

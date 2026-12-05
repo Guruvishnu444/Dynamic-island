@@ -72,7 +72,8 @@ class WeatherModule(IslandModule):
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
-        self._cache_file = ctx.app_dir / "cache" / "weather.json"
+        data_dir = ctx.data_dir or ctx.app_dir
+        self._cache_file = data_dir / "weather.json"
         self._cache_file.parent.mkdir(parents=True, exist_ok=True)
         if self._cache_file.exists():
             try:

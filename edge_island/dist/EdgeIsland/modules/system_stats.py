@@ -52,6 +52,7 @@ class SystemStatsModule(IslandModule):
         self._last_net = psutil.net_io_counters()
         self._last_net_ts = time.monotonic()
         self._last_plugged: Optional[bool] = None
+        self._low_battery_notified: bool = False
         self._island_state = "idle"
         self._paused = False
 
@@ -176,18 +177,52 @@ class SystemStatsModule(IslandModule):
         plugged = bool(bat.power_plugged)
         if self._last_plugged is not None and plugged != self._last_plugged and self.ctx:
             dur = int(self.ctx.config.get("activities", "charging_duration_ms", default=2500))
-            icon = "⚡" if plugged else "🔋"
             state_txt = "Charging" if plugged else "On Battery"
             self.ctx.activity_manager.push(
                 Activity(
                     id="power_state",
                     source=self.id,
                     priority=78,
-                    title=f"{icon} {state_txt} ({bat.percent:.0f}%)",
+                    title=f"Power · {state_txt} ({bat.percent:.0f}%)",
                     duration_ms=dur,
                 )
             )
+        if not plugged and bat.percent <= 20:
+            if not self._low_battery_notified and self.ctx:
+                self._low_battery_notified = True
+                self.ctx.activity_manager.push(
+                    Activity(
+                        id="low_battery",
+                        source=self.id,
+                        priority=90,
+                        title=f"Low Battery ({bat.percent:.0f}%)",
+                        duration_ms=4500,
+                    )
+                )
+        elif plugged or bat.percent >= 25:
+            self._low_battery_notified = False
         self._last_plugged = plugged
+
+    def _apply_bar_threshold(self, bar: QProgressBar, val_lbl: QLabel, pct: float) -> None:
+        if not self.ctx:
+            return
+        t = self.ctx.theme.data
+        bg = str(t.get("surface", "#1A1A1A"))
+        fg = str(t.get("text_primary", "#FFFFFF"))
+        f = val_lbl.font()
+        f.setBold(pct >= 75.0)
+        val_lbl.setFont(f)
+        if pct >= 90.0:
+            # Inverted monochrome bar highlight at >=90%
+            bar.setStyleSheet(
+                f"QProgressBar {{ background-color: {fg}; border: none; border-radius: 4px; }}"
+                f"QProgressBar::chunk {{ background-color: {bg}; border-radius: 4px; }}"
+            )
+        else:
+            bar.setStyleSheet(
+                f"QProgressBar {{ background-color: {bg}; border: none; border-radius: 4px; }}"
+                f"QProgressBar::chunk {{ background-color: {fg}; border-radius: 4px; }}"
+            )
 
     def _poll(self) -> None:
         if self._expanded is None:
@@ -198,16 +233,19 @@ class SystemStatsModule(IslandModule):
 
         if self._cpu_bar and self._cpu_val:
             self._cpu_bar.setValue(int(round(cpu)))
+            self._apply_bar_threshold(self._cpu_bar, self._cpu_val, cpu)
             self._cpu_val.setText(f"{cpu:.0f}%")
 
         if self._ram_bar and self._ram_val:
             self._ram_bar.setValue(int(round(mem.percent)))
+            self._apply_bar_threshold(self._ram_bar, self._ram_val, mem.percent)
             used_gb = mem.used / (1024 ** 3)
             tot_gb = mem.total / (1024 ** 3)
             self._ram_val.setText(f"{used_gb:.1f}/{tot_gb:.0f} GB")
 
         if self._disk_bar and self._disk_val:
             self._disk_bar.setValue(int(round(disk.percent)))
+            self._apply_bar_threshold(self._disk_bar, self._disk_val, disk.percent)
             self._disk_val.setText(f"{disk.percent:.0f}% C:")
 
         now = time.monotonic()
@@ -225,10 +263,10 @@ class SystemStatsModule(IslandModule):
             if bat is None:
                 self._bat_lbl.setText("AC Power (Desktop)")
             else:
-                bolt = "⚡ " if bat.power_plugged else "🔋 "
+                mode_lbl = "Charging" if bat.power_plugged else "Battery"
                 eta = _fmt_eta(bat.secsleft)
                 eta_str = f" · {eta}" if eta and not bat.power_plugged else ""
-                self._bat_lbl.setText(f"{bolt}{bat.percent:.0f}%{eta_str}")
+                self._bat_lbl.setText(f"{mode_lbl} · {bat.percent:.0f}%{eta_str}")
 
         if self.settings().get("show_temperature", True) and self._temp_lbl:
             temp_txt = self._read_lhm_temp()

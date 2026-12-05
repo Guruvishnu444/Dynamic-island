@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import ctypes
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
 import time
-from typing import Any, Optional
+from typing import Optional
 
 from PySide6.QtCore import QBuffer, QIODevice, Qt
 from PySide6.QtGui import QImage, QPixmap
@@ -56,6 +56,7 @@ class ClipEntry:
     kind: str  # "text" | "url" | "image"
     text: str = ""
     image_path: str = ""
+    image_bytes: bytes = field(default=b"", repr=False)
     pinned: bool = False
     created_at: float = field(default_factory=time.time)
 
@@ -83,15 +84,19 @@ class ClipboardModule(IslandModule):
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
-        cache_dir = ctx.app_dir / "cache"
-        self._history_file = cache_dir / "clipboard_history.json"
-        self._img_dir = cache_dir / "clipboard_images"
-        self._img_dir.mkdir(parents=True, exist_ok=True)
-        self._load_history()
+        data_dir = ctx.data_dir or ctx.app_dir
+        self._history_file = data_dir / "clipboard_history.json"
+        self._img_dir = data_dir / "clipboard_images"
+        if self._persist_enabled():
+            self._img_dir.mkdir(parents=True, exist_ok=True)
+            self._load_history()
 
         cb = QApplication.clipboard()
         if cb is not None:
             cb.dataChanged.connect(self._on_clipboard_changed)
+
+    def _persist_enabled(self) -> bool:
+        return bool(self.settings().get("persist_history", False))
 
     def stop(self) -> None:
         cb = QApplication.clipboard()
@@ -225,13 +230,21 @@ class ClipboardModule(IslandModule):
             ext = "png"
 
         eid = hashlib.sha256(raw).hexdigest()[:16]
-        out = self._img_dir / f"{eid}.{ext}"
-        out.write_bytes(raw)
+        if self._persist_enabled():
+            self._img_dir.mkdir(parents=True, exist_ok=True)
+            out = self._img_dir / f"{eid}.{ext}"
+            out.write_bytes(raw)
+            return ClipEntry(
+                id=eid,
+                kind="image",
+                text=f"Image {img.width()}×{img.height()}",
+                image_path=str(out),
+            )
         return ClipEntry(
             id=eid,
             kind="image",
             text=f"Image {img.width()}×{img.height()}",
-            image_path=str(out),
+            image_bytes=raw,
         )
 
     def _enforce_limit(self) -> None:
@@ -288,13 +301,21 @@ class ClipboardModule(IslandModule):
             rlay.setContentsMargins(4, 2, 4, 2)
             rlay.setSpacing(6)
 
-            if entry.kind == "image" and entry.image_path and Path(entry.image_path).exists():
-                thumb = QLabel()
-                pix = QPixmap(entry.image_path).scaled(
-                    28, 28, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-                )
-                thumb.setPixmap(pix)
-                rlay.addWidget(thumb)
+            if entry.kind == "image":
+                pix = QPixmap()
+                loaded = False
+                if entry.image_bytes:
+                    loaded = pix.loadFromData(entry.image_bytes)
+                elif entry.image_path and Path(entry.image_path).exists():
+                    loaded = pix.load(entry.image_path)
+                if loaded and not pix.isNull():
+                    thumb = QLabel()
+                    thumb.setPixmap(
+                        pix.scaled(
+                            28, 28, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                        )
+                    )
+                    rlay.addWidget(thumb)
 
             preview = entry.text.replace("\n", " ")[:48]
             lbl = QLabel(preview)
@@ -333,10 +354,16 @@ class ClipboardModule(IslandModule):
         if cb is None:
             return
         self._ignore_next = True
-        if entry.kind == "image" and entry.image_path and Path(entry.image_path).exists():
-            cb.setImage(QImage(entry.image_path))
-        else:
-            cb.setText(entry.text)
+        if entry.kind == "image":
+            img = QImage()
+            if entry.image_bytes:
+                img.loadFromData(entry.image_bytes)
+            elif entry.image_path and Path(entry.image_path).exists():
+                img.load(entry.image_path)
+            if not img.isNull():
+                cb.setImage(img)
+                return
+        cb.setText(entry.text)
 
     def _toggle_pin(self, entry: ClipEntry) -> None:
         entry.pinned = not entry.pinned
@@ -367,22 +394,38 @@ class ClipboardModule(IslandModule):
         self._refresh_list()
 
     def _load_history(self) -> None:
-        if self._history_file is None or not self._history_file.exists():
+        if not self._persist_enabled() or self._history_file is None or not self._history_file.exists():
             return
         try:
             raw = json.loads(self._history_file.read_text(encoding="utf-8"))
             if isinstance(raw, list):
-                self._entries = [ClipEntry(**item) for item in raw if isinstance(item, dict)]
+                valid_fields = {"id", "kind", "text", "image_path", "pinned", "created_at"}
+                self._entries = [
+                    ClipEntry(**{k: v for k, v in item.items() if k in valid_fields})
+                    for item in raw
+                    if isinstance(item, dict)
+                ]
         except Exception:
             log.debug("Failed loading clipboard history", exc_info=True)
 
     def _save_history(self) -> None:
-        if self._history_file is None:
+        if not self._persist_enabled() or self._history_file is None:
             return
         try:
             self._history_file.parent.mkdir(parents=True, exist_ok=True)
+            serialized = [
+                {
+                    "id": e.id,
+                    "kind": e.kind,
+                    "text": e.text,
+                    "image_path": e.image_path,
+                    "pinned": e.pinned,
+                    "created_at": e.created_at,
+                }
+                for e in self._entries
+            ]
             self._history_file.write_text(
-                json.dumps([asdict(e) for e in self._entries], ensure_ascii=False),
+                json.dumps(serialized, ensure_ascii=False),
                 encoding="utf-8",
             )
         except Exception:

@@ -26,6 +26,7 @@ class ModuleContext:
     event_bus: EventBus
     activity_manager: ActivityManager
     island_window: Any = None
+    data_dir: Optional[Path] = None
 
 
 class IslandModule(ABC):

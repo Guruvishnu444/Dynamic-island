@@ -9,24 +9,41 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer
+from PySide6.QtGui import QColor
 
 from edge_island.core.event_bus import EventBus
 from edge_island.core.logger import get_logger
 
 log = get_logger("config")
 
+CONFIG_VERSION = 2
 VALID_DOCK_SIDES = ("top", "bottom", "left", "right")
-VALID_EASINGS = ("OutBack", "OutCubic", "OutQuint", "InOutCubic")
+VALID_SHAPES = ("pill", "notch", "rounded-rect")
+VALID_EASINGS = ("Smooth", "Snappy", "Bouncy")
 
 DEFAULT_CONFIG: dict[str, Any] = {
+    "config_version": CONFIG_VERSION,
     "general": {
-        "monitor": 0,
+        "monitor": "primary",
         "dock_side": "top",
-        "notch_style": False,
-        "edge_offset": 8,
         "theme": "default",
         "auto_start": False,
         "safe_mode_notify": True,
+    },
+    "appearance": {
+        "scale": 1.0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "shape": "pill",
+    },
+    "edge_line": {
+        "length": 120,
+        "thickness": 4,
+        "offset": 0,
+        "color": "auto",
+        "hide_when_idle": False,
+        "reveal_delay_ms": 60,
+        "collapse_delay_ms": 450,
     },
     "sizes": {
         "idle_width": 164,
@@ -35,44 +52,43 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "compact_height": 42,
         "expanded_width": 440,
         "expanded_height": 230,
-        "edge_line_length": 116,
-        "edge_line_thickness": 5,
         "corner_radius": 18,
         "notch_radius": 16,
     },
     "behavior": {
         "hover_expand": True,
-        "hover_delay_ms": 200,
-        "collapse_delay_ms": 380,
-        "edge_hide_when_idle": True,
-        "edge_hide_delay_ms": 900,
-        "edge_reveal_delay_ms": 40,
-        "edge_trigger_zone_px": 8,
+        "hover_delay_ms": 160,
+        "collapse_delay_ms": 450,
         "click_to_pin": True,
-        "scroll_volume": True,
-        "scroll_step": 4,
         "middle_click_play_pause": True,
+        "scroll_invert": False,
+        "scroll_wrap": True,
+        "remember_last_page": True,
+        "last_page_id": "",
         "auto_hide_fullscreen": True,
         "auto_hide_mode": "hide",
         "auto_hide_rules": {},
     },
     "animation": {
-        "duration_ms": 260,
-        "easing": "OutBack",
-        "spring_overshoot": 1.15,
-        "glow_enabled": True,
-        "glow_blur": 24,
+        "preset": "Snappy",
+        "speed": 1.0,
+        "stiffness": 340,
+        "damping": 28,
+    },
+    "indicators": {
+        "privacy_dots": True,
+        "dnd_pill": True,
+        "lock_keys_pill": False,
     },
     "hotkeys": {
         "toggle_island": "Ctrl+Alt+I",
+        "hide_show": "Ctrl+Alt+D",
         "play_pause": "Ctrl+Alt+P",
         "next_track": "Ctrl+Alt+Right",
         "prev_track": "Ctrl+Alt+Left",
-        "volume_up": "Ctrl+Alt+Up",
-        "volume_down": "Ctrl+Alt+Down",
+        "quick_note": "Ctrl+Alt+N",
     },
     "activities": {
-        "volume_duration_ms": 1800,
         "clipboard_duration_ms": 2200,
         "charging_duration_ms": 2500,
         "notification_duration_ms": 4000,
@@ -80,40 +96,33 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "modules": {
         "enabled": [
             "media",
-            "volume",
-            "quick_apps",
-            "system_stats",
-            "clock",
+            "sticky_notes",
             "timer",
+            "system_stats",
             "clipboard",
-            "mascot",
+            "file_tray",
         ],
         "order": [
             "media",
-            "volume",
-            "quick_apps",
-            "system_stats",
-            "clock",
+            "sticky_notes",
             "timer",
-            "lyrics",
-            "visualizer",
+            "system_stats",
             "clipboard",
+            "file_tray",
+            "lyrics",
             "weather",
             "notifications",
+            "visualizer",
             "mascot",
         ],
     },
     "module_settings": {
-        "quick_apps": {
-            "items": [],
+        "sticky_notes": {
+            "palette": "monochrome",
         },
         "system_stats": {
             "poll_interval_ms": 2000,
             "show_temperature": True,
-        },
-        "clock": {
-            "use_24h": False,
-            "show_seconds": False,
         },
         "timer": {
             "presets_minutes": [1, 5, 15, 25],
@@ -123,6 +132,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "lyrics": {
             "enabled": False,
             "network_enabled": False,
+            "sync_offset_ms": 0,
         },
         "visualizer": {
             "enabled": False,
@@ -130,6 +140,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "bar_count": 16,
         },
         "clipboard": {
+            "persist_history": False,
             "max_items": 40,
             "max_image_kb": 1024,
             "show_toast": True,
@@ -147,7 +158,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "enabled": False,
         },
         "mascot": {
-            "enabled": True,
+            "enabled": False,
             "eye_color": "",
         },
     },
@@ -165,9 +176,87 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
     return result
 
 
+_REMOVED_MODULES = {"volume", "quick_apps", "clock"}
+_OPEN_DICT_PATHS = {("behavior", "auto_hide_rules"), ("module_settings",)}
+
+
+def _prune_unknown(
+    schema: dict[str, Any], data: dict[str, Any], prefix: tuple[str, ...], dropped: list[str]
+) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in data.items():
+        path = prefix + (k,)
+        if k not in schema:
+            dropped.append(".".join(path))
+            continue
+        if isinstance(v, dict) and isinstance(schema[k], dict) and path not in _OPEN_DICT_PATHS:
+            out[k] = _prune_unknown(schema[k], v, path, dropped)
+        else:
+            out[k] = v
+    return out
+
+
+def migrate_config(parsed: dict[str, Any]) -> tuple[dict[str, Any], bool, list[str]]:
+    """Migrate an older config dict onto DEFAULT_CONFIG, dropping obsolete keys."""
+    work = copy.deepcopy(parsed)
+    old_ver = work.get("config_version", 1)
+    dropped: list[str] = []
+    migrated = False
+
+    if not isinstance(old_ver, int) or old_ver < CONFIG_VERSION:
+        migrated = True
+        gen = work.get("general", {})
+        if isinstance(gen, dict):
+            if gen.get("notch_style") is True:
+                work.setdefault("appearance", {})["shape"] = "notch"
+            if gen.get("monitor") == 0:
+                gen["monitor"] = "primary"
+
+        sizes = work.get("sizes", {})
+        if isinstance(sizes, dict):
+            edge_cfg = work.setdefault("edge_line", {})
+            if isinstance(edge_cfg, dict):
+                if "edge_line_length" in sizes and "length" not in edge_cfg:
+                    edge_cfg["length"] = sizes["edge_line_length"]
+                if "edge_line_thickness" in sizes and "thickness" not in edge_cfg:
+                    edge_cfg["thickness"] = sizes["edge_line_thickness"]
+
+    mods = work.get("modules")
+    if isinstance(mods, dict):
+        for list_key in ("enabled", "order"):
+            if isinstance(mods.get(list_key), list):
+                filtered = [m for m in mods[list_key] if m not in _REMOVED_MODULES]
+                if len(filtered) != len(mods[list_key]):
+                    migrated = True
+                mods[list_key] = filtered
+
+    ms = work.get("module_settings")
+    if isinstance(ms, dict):
+        for rm in list(_REMOVED_MODULES):
+            if rm in ms:
+                ms.pop(rm, None)
+                dropped.append(f"module_settings.{rm}")
+                migrated = True
+
+    pruned = _prune_unknown(DEFAULT_CONFIG, work, (), dropped)
+    if dropped:
+        migrated = True
+    pruned["config_version"] = CONFIG_VERSION
+    merged = deep_merge(DEFAULT_CONFIG, pruned)
+    return merged, migrated, dropped
+
+
 def _clamp_int(val: Any, minimum: int, maximum: int, default: int) -> int:
     try:
         num = int(val)
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(maximum, num))
+
+
+def _clamp_float(val: Any, minimum: float, maximum: float, default: float) -> float:
+    try:
+        num = float(val)
     except (TypeError, ValueError):
         return default
     return max(minimum, min(maximum, num))
@@ -223,13 +312,20 @@ class ConfigManager(QObject):
             if not isinstance(parsed, dict):
                 raise ValueError("Top-level config.json value must be a JSON object.")
 
-            merged = deep_merge(DEFAULT_CONFIG, parsed)
+            merged, migrated, dropped = migrate_config(parsed)
             self._validate(merged)
             self.data = merged
             self._last_hash = content_hash
             self.safe_mode = False
             self.safe_mode_reason = ""
-            log.info("Configuration loaded cleanly from %s", self.path)
+            if migrated:
+                log.info(
+                    "Migrated config to version %d (dropped=%s)",
+                    CONFIG_VERSION,
+                    dropped if dropped else "none",
+                )
+            else:
+                log.info("Configuration loaded cleanly from %s", self.path)
             if not initial:
                 self._bus.emit("config_reloaded", self.data)
             return True
@@ -285,11 +381,35 @@ class ConfigManager(QObject):
             self._bus.emit("config_reloaded", self.data)
 
     def _validate(self, cfg: dict[str, Any]) -> None:
+        cfg["config_version"] = CONFIG_VERSION
         gen = cfg["general"]
         if gen.get("dock_side") not in VALID_DOCK_SIDES:
             gen["dock_side"] = "top"
-        gen["edge_offset"] = _clamp_int(gen.get("edge_offset"), 0, 120, 8)
-        gen["monitor"] = _clamp_int(gen.get("monitor"), 0, 16, 0)
+        mon = gen.get("monitor", "primary")
+        if isinstance(mon, str) and mon.lower() in ("primary", "follow_mouse"):
+            gen["monitor"] = mon.lower()
+        else:
+            gen["monitor"] = _clamp_int(mon, 0, 16, 0) if str(mon).isdigit() or isinstance(mon, int) else "primary"
+
+        app_cfg = cfg["appearance"]
+        app_cfg["scale"] = round(_clamp_float(app_cfg.get("scale"), 0.8, 1.3, 1.0), 2)
+        app_cfg["offset_x"] = _clamp_int(app_cfg.get("offset_x"), -500, 500, 0)
+        app_cfg["offset_y"] = _clamp_int(app_cfg.get("offset_y"), -500, 500, 0)
+        if app_cfg.get("shape") not in VALID_SHAPES:
+            app_cfg["shape"] = "pill"
+
+        el = cfg["edge_line"]
+        el["length"] = _clamp_int(el.get("length"), 40, 360, 120)
+        el["thickness"] = _clamp_int(el.get("thickness"), 2, 12, 4)
+        el["offset"] = _clamp_int(el.get("offset"), -500, 500, 0)
+        col = str(el.get("color", "auto")).strip()
+        if col.lower() in ("auto", "white", "black"):
+            el["color"] = col.lower()
+        elif not QColor(col).isValid():
+            el["color"] = "auto"
+        el["hide_when_idle"] = bool(el.get("hide_when_idle", False))
+        el["reveal_delay_ms"] = _clamp_int(el.get("reveal_delay_ms"), 0, 500, 60)
+        el["collapse_delay_ms"] = _clamp_int(el.get("collapse_delay_ms"), 50, 3000, 450)
 
         sizes = cfg["sizes"]
         sizes["idle_width"] = _clamp_int(sizes.get("idle_width"), 60, 600, 164)
@@ -298,24 +418,34 @@ class ConfigManager(QObject):
         sizes["compact_height"] = _clamp_int(sizes.get("compact_height"), 28, 160, 42)
         sizes["expanded_width"] = _clamp_int(sizes.get("expanded_width"), 240, 1000, 440)
         sizes["expanded_height"] = _clamp_int(sizes.get("expanded_height"), 120, 700, 230)
-        sizes["edge_line_length"] = _clamp_int(sizes.get("edge_line_length"), 40, 360, 116)
-        sizes["edge_line_thickness"] = _clamp_int(sizes.get("edge_line_thickness"), 3, 12, 5)
         sizes["corner_radius"] = _clamp_int(sizes.get("corner_radius"), 4, 48, 18)
         sizes["notch_radius"] = _clamp_int(sizes.get("notch_radius"), 4, 40, 16)
 
         beh = cfg["behavior"]
-        beh["hover_delay_ms"] = _clamp_int(beh.get("hover_delay_ms"), 0, 2000, 200)
-        beh["collapse_delay_ms"] = _clamp_int(beh.get("collapse_delay_ms"), 50, 3000, 380)
-        beh["edge_hide_delay_ms"] = _clamp_int(beh.get("edge_hide_delay_ms"), 150, 5000, 900)
-        beh["edge_reveal_delay_ms"] = _clamp_int(beh.get("edge_reveal_delay_ms"), 0, 500, 50)
-        beh["edge_trigger_zone_px"] = _clamp_int(beh.get("edge_trigger_zone_px"), 2, 24, 6)
-        beh["scroll_step"] = _clamp_int(beh.get("scroll_step"), 1, 20, 4)
+        beh["hover_delay_ms"] = _clamp_int(beh.get("hover_delay_ms"), 0, 2000, 160)
+        beh["collapse_delay_ms"] = _clamp_int(beh.get("collapse_delay_ms"), 50, 3000, 450)
+        auto_hide_mode = str(beh.get("auto_hide_mode", "hide")).lower()
+        beh["auto_hide_mode"] = auto_hide_mode if auto_hide_mode in ("hide", "minimal") else "hide"
+        beh["scroll_invert"] = bool(beh.get("scroll_invert", False))
+        beh["scroll_wrap"] = bool(beh.get("scroll_wrap", True))
+        beh["remember_last_page"] = bool(beh.get("remember_last_page", True))
+        beh["last_page_id"] = str(beh.get("last_page_id", ""))
 
         anim = cfg["animation"]
-        anim["duration_ms"] = _clamp_int(anim.get("duration_ms"), 50, 1500, 260)
-        if anim.get("easing") not in VALID_EASINGS:
-            anim["easing"] = "OutBack"
-        anim["glow_blur"] = _clamp_int(anim.get("glow_blur"), 0, 64, 24)
+        if anim.get("preset") not in VALID_EASINGS:
+            anim["preset"] = "Snappy"
+        anim["speed"] = round(_clamp_float(anim.get("speed"), 0.5, 2.0, 1.0), 2)
+        anim["stiffness"] = _clamp_float(anim.get("stiffness"), 60.0, 900.0, 340.0)
+        anim["damping"] = _clamp_float(anim.get("damping"), 6.0, 80.0, 28.0)
+
+        ind = cfg["indicators"]
+        ind["privacy_dots"] = bool(ind.get("privacy_dots", True))
+        ind["dnd_pill"] = bool(ind.get("dnd_pill", True))
+        ind["lock_keys_pill"] = bool(ind.get("lock_keys_pill", False))
+
+        lyr = cfg.get("module_settings", {}).get("lyrics")
+        if isinstance(lyr, dict):
+            lyr["sync_offset_ms"] = _clamp_int(lyr.get("sync_offset_ms"), -2000, 2000, 0)
 
     def _ensure_watched(self) -> None:
         watched_dirs = set(self._watcher.directories())

@@ -68,7 +68,7 @@ class TimerModule(IslandModule):
             w = QWidget()
             lay = QHBoxLayout(w)
             lay.setContentsMargins(4, 0, 4, 0)
-            self._c_lbl = QLabel("⏱ 05:00")
+            self._c_lbl = QLabel("Timer · 05:00")
             self._c_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lay.addWidget(self._c_lbl)
             self._compact = w
@@ -223,7 +223,7 @@ class TimerModule(IslandModule):
                     id="timer_live",
                     source=self.id,
                     priority=82,
-                    title="⏰ Timer Done!",
+                    title="Timer Complete",
                     duration_ms=4000,
                 )
             )
@@ -245,10 +245,10 @@ class TimerModule(IslandModule):
     def _status_prefix(self) -> str:
         t = _fmt_mmss(self._seconds)
         if self._mode == "stopwatch":
-            return f"⏱ {t}"
+            return f"Stopwatch · {t}"
         if self._mode == "pomodoro":
-            return f"🍅 {self._pomo_phase} {t}"
-        return f"⏳ {t}"
+            return f"{self._pomo_phase} · {t}"
+        return f"Timer · {t}"
 
     def _sync_labels(self) -> None:
         txt = self._status_prefix()

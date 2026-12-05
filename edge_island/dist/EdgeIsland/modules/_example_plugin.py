@@ -40,7 +40,7 @@ class ExamplePlugin(IslandModule):
 
     def compact_view(self) -> Optional[QWidget]:
         if self._compact is None:
-            self._compact = QLabel("★ Example")
+            self._compact = QLabel("Example")
             self._compact.setAlignment(Qt.AlignmentFlag.AlignCenter)
         return self._compact
 

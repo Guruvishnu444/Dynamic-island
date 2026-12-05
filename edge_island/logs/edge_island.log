@@ -404,3 +404,9 @@ AssertionError
 2026-12-04 09:55:50 [INFO] edge_island.app: Another Edge Island instance is already running; exiting.
 2026-12-04 09:58:00 [INFO] edge_island: Logging initialized at D:\vishnu's  website files\Edge Island\edge_island\logs\edge_island.log (pid=11044)
 2026-12-04 09:58:00 [INFO] edge_island.app: Another Edge Island instance is already running; exiting.
+2026-12-04 10:56:06 [INFO] edge_island.config: Configuration loaded cleanly from D:\vishnu's  website files\Edge Island\edge_island\config.json
+2026-12-04 11:08:31 [INFO] edge_island.theme: Loaded theme 'default' (Obsidian Midnight)
+2026-12-04 11:11:11 [INFO] edge_island.config: Configuration loaded cleanly from D:\vishnu's  website files\Edge Island\edge_island\config.json
+2026-12-04 11:14:55 [INFO] edge_island.config: Configuration loaded cleanly from D:\vishnu's  website files\Edge Island\edge_island\config.json
+2026-12-04 11:33:53 [INFO] edge_island.config: Configuration loaded cleanly from D:\vishnu's  website files\Edge Island\edge_island\config.json
+2026-12-04 11:36:36 [INFO] edge_island.config: Configuration loaded cleanly from D:\vishnu's  website files\Edge Island\edge_island\config.json

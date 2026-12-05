@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+import os
 from pathlib import Path
 import sys
 from typing import Optional
@@ -35,6 +36,15 @@ def get_app_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
+
+
+def get_data_dir() -> Path:
+    """Return the runtime data directory (%LOCALAPPDATA%\\EdgeIsland) and ensure it exists."""
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    base = Path(local_app_data) if local_app_data else (Path.home() / "AppData" / "Local")
+    data_dir = base / "EdgeIsland"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    return data_dir
 
 
 def enable_per_monitor_dpi() -> None:
@@ -201,4 +211,122 @@ def set_auto_start(enabled: bool, command: str) -> bool:
     except Exception:
         log.exception("Failed to update HKCU Run auto-start")
         return False
+
+
+class _PROCESS_POWER_THROTTLING_STATE(ctypes.Structure):
+    _fields_ = [
+        ("Version", wintypes.ULONG),
+        ("ControlMask", wintypes.ULONG),
+        ("StateMask", wintypes.ULONG),
+    ]
+
+
+_PROCESS_POWER_THROTTLING = 4
+_PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1
+
+
+def set_efficiency_throttling_disabled(disabled: bool) -> bool:
+    """Disable Windows 11 EcoQoS efficiency throttling during animations, or restore OS default."""
+    try:
+        fn = getattr(kernel32, "SetProcessInformation", None)
+        if fn is None:
+            return False
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        fn.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        fn.restype = wintypes.BOOL
+        state = _PROCESS_POWER_THROTTLING_STATE(
+            1,
+            _PROCESS_POWER_THROTTLING_EXECUTION_SPEED if disabled else 0,
+            0,
+        )
+        return bool(
+            fn(
+                kernel32.GetCurrentProcess(),
+                _PROCESS_POWER_THROTTLING,
+                ctypes.byref(state),
+                ctypes.sizeof(state),
+            )
+        )
+    except Exception:
+        return False
+
+
+VK_CAPITAL = 0x14
+VK_NUMLOCK = 0x90
+
+
+def is_toggle_key_on(vk_code: int) -> bool:
+    """Return True if a toggle key (VK_CAPITAL / VK_NUMLOCK) is currently toggled ON."""
+    try:
+        return bool(user32.GetKeyState(vk_code) & 0x0001)
+    except Exception:
+        return False
+
+
+def _capability_in_use(cap_name: str) -> bool:
+    """Check CapabilityAccessManager\\ConsentStore\\<cap> for active camera/mic session."""
+    import winreg
+
+    base = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{cap_name}"
+
+    def _scan_key(root_key) -> bool:
+        try:
+            sub_count = winreg.QueryInfoKey(root_key)[0]
+        except OSError:
+            return False
+        for i in range(sub_count):
+            try:
+                sub_name = winreg.EnumKey(root_key, i)
+                with winreg.OpenKey(root_key, sub_name, 0, winreg.KEY_READ) as sk:
+                    if sub_name == "NonPackaged":
+                        if _scan_key(sk):
+                            return True
+                        continue
+                    try:
+                        start_ts, _ = winreg.QueryValueEx(sk, "LastUsedTimeStart")
+                        try:
+                            stop_ts, _ = winreg.QueryValueEx(sk, "LastUsedTimeStop")
+                        except FileNotFoundError:
+                            stop_ts = 0
+                        if isinstance(start_ts, int) and start_ts > 0 and (
+                            not isinstance(stop_ts, int) or stop_ts == 0 or stop_ts < start_ts
+                        ):
+                            return True
+                    except FileNotFoundError:
+                        pass
+            except OSError:
+                continue
+        return False
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, base, 0, winreg.KEY_READ) as root:
+            return _scan_key(root)
+    except OSError:
+        return False
+
+
+def check_privacy_sensors() -> tuple[bool, bool]:
+    """Return (webcam_active, microphone_active) via Windows ConsentStore registry."""
+    return _capability_in_use("webcam"), _capability_in_use("microphone")
+
+
+def send_ipc_pop_out(server_name: str = "EdgeIsland_IPC_v1", timeout_ms: int = 400) -> bool:
+    """Signal a running Edge Island instance via QLocalSocket to pop open."""
+    try:
+        from PySide6.QtNetwork import QLocalSocket
+
+        sock = QLocalSocket()
+        sock.connectToServer(server_name)
+        if not sock.waitForConnected(timeout_ms):
+            return False
+        sock.write(b"POP_OUT\n")
+        sock.flush()
+        sock.waitForBytesWritten(timeout_ms)
+        sock.disconnectFromServer()
+        return True
+    except Exception:
+        return False
+
+
+
 

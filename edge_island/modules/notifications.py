@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 import threading
-from typing import Any, Optional
+from typing import Optional
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (
@@ -61,6 +61,9 @@ class NotificationsModule(IslandModule):
         self._seen_ids: set[int] = set()
         self._items: list[MirroredNotification] = []
         self._status_text: str = "Initializing..."
+
+    def status_reason(self) -> str:
+        return self._status_text
 
         self._expanded: Optional[QWidget] = None
         self._status_lbl: Optional[QLabel] = None
@@ -138,9 +141,14 @@ class NotificationsModule(IslandModule):
 
             listener = UserNotificationListener.current
             status = await listener.request_access_async()
+        except ImportError as exc:
+            msg = f"Disabled: WinRT notifications blocked ({exc})"
+            log.info("Notifications module disabled: %s", exc)
+            self._signals.status_changed.emit(msg)
+            return
         except Exception as exc:
-            msg = f"Unavailable to unpackaged app: {exc}"
-            log.warning("UserNotificationListener unavailable: %s", exc)
+            msg = f"Disabled: unavailable to unpackaged app ({exc})"
+            log.info("UserNotificationListener unavailable: %s", exc)
             self._signals.status_changed.emit(msg)
             return
 

@@ -1,12 +1,26 @@
 {
+  "config_version": 2,
   "general": {
-    "monitor": 0,
+    "monitor": "primary",
     "dock_side": "top",
-    "notch_style": false,
-    "edge_offset": 8,
     "theme": "default",
     "auto_start": false,
     "safe_mode_notify": true
+  },
+  "appearance": {
+    "scale": 1.0,
+    "offset_x": 0,
+    "offset_y": 0,
+    "shape": "pill"
+  },
+  "edge_line": {
+    "length": 120,
+    "thickness": 4,
+    "offset": 0,
+    "color": "auto",
+    "hide_when_idle": false,
+    "reveal_delay_ms": 60,
+    "collapse_delay_ms": 450
   },
   "sizes": {
     "idle_width": 164,
@@ -15,44 +29,43 @@
     "compact_height": 42,
     "expanded_width": 440,
     "expanded_height": 230,
-    "edge_line_length": 116,
-    "edge_line_thickness": 5,
     "corner_radius": 18,
     "notch_radius": 16
   },
   "behavior": {
     "hover_expand": true,
-    "hover_delay_ms": 200,
-    "collapse_delay_ms": 380,
-    "edge_hide_when_idle": true,
-    "edge_hide_delay_ms": 900,
-    "edge_reveal_delay_ms": 40,
-    "edge_trigger_zone_px": 8,
+    "hover_delay_ms": 160,
+    "collapse_delay_ms": 450,
     "click_to_pin": true,
-    "scroll_volume": true,
-    "scroll_step": 4,
     "middle_click_play_pause": true,
+    "scroll_invert": false,
+    "scroll_wrap": true,
+    "remember_last_page": true,
+    "last_page_id": "system_stats",
     "auto_hide_fullscreen": true,
     "auto_hide_mode": "hide",
     "auto_hide_rules": {}
   },
   "animation": {
-    "duration_ms": 260,
-    "easing": "OutBack",
-    "spring_overshoot": 1.15,
-    "glow_enabled": true,
-    "glow_blur": 24
+    "preset": "Snappy",
+    "speed": 1.0,
+    "stiffness": 340.0,
+    "damping": 28.0
+  },
+  "indicators": {
+    "privacy_dots": true,
+    "dnd_pill": true,
+    "lock_keys_pill": false
   },
   "hotkeys": {
     "toggle_island": "Ctrl+Alt+I",
+    "hide_show": "Ctrl+Alt+D",
     "play_pause": "Ctrl+Alt+P",
     "next_track": "Ctrl+Alt+Right",
     "prev_track": "Ctrl+Alt+Left",
-    "volume_up": "Ctrl+Alt+Up",
-    "volume_down": "Ctrl+Alt+Down"
+    "quick_note": "Ctrl+Alt+N"
   },
   "activities": {
-    "volume_duration_ms": 1800,
     "clipboard_duration_ms": 2200,
     "charging_duration_ms": 2500,
     "notification_duration_ms": 4000
@@ -60,40 +73,33 @@
   "modules": {
     "enabled": [
       "media",
-      "volume",
-      "quick_apps",
-      "system_stats",
-      "clock",
+      "sticky_notes",
       "timer",
+      "system_stats",
       "clipboard",
-      "mascot"
+      "file_tray"
     ],
     "order": [
       "media",
-      "volume",
-      "quick_apps",
-      "system_stats",
-      "clock",
+      "sticky_notes",
       "timer",
-      "lyrics",
-      "visualizer",
+      "system_stats",
       "clipboard",
+      "file_tray",
+      "lyrics",
       "weather",
       "notifications",
+      "visualizer",
       "mascot"
     ]
   },
   "module_settings": {
-    "quick_apps": {
-      "items": []
+    "sticky_notes": {
+      "palette": "monochrome"
     },
     "system_stats": {
       "poll_interval_ms": 2000,
       "show_temperature": true
-    },
-    "clock": {
-      "use_24h": false,
-      "show_seconds": false
     },
     "timer": {
       "presets_minutes": [
@@ -107,7 +113,8 @@
     },
     "lyrics": {
       "enabled": false,
-      "network_enabled": false
+      "network_enabled": false,
+      "sync_offset_ms": 0
     },
     "visualizer": {
       "enabled": false,
@@ -115,6 +122,7 @@
       "bar_count": 16
     },
     "clipboard": {
+      "persist_history": false,
       "max_items": 40,
       "max_image_kb": 1024,
       "show_toast": true
@@ -132,7 +140,7 @@
       "enabled": false
     },
     "mascot": {
-      "enabled": true,
+      "enabled": false,
       "eye_color": ""
     }
   }

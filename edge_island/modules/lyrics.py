@@ -85,7 +85,8 @@ class LyricsModule(IslandModule):
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
-        self._cache_dir = ctx.app_dir / "cache" / "lyrics"
+        data_dir = ctx.data_dir or ctx.app_dir
+        self._cache_dir = data_dir / "lyrics_cache"
         self._cache_dir.mkdir(parents=True, exist_ok=True)
         ctx.event_bus.subscribe("media_updated", self._on_media_updated)
         ctx.event_bus.subscribe("island_state_changed", self._on_state_changed)
@@ -106,10 +107,26 @@ class LyricsModule(IslandModule):
             top = QHBoxLayout()
             self._status_lbl = QLabel("Play a track to load lyrics")
             self._status_lbl.setProperty("muted", True)
+            self._off_minus_btn = QPushButton("-100ms")
+            self._off_minus_btn.setFixedHeight(22)
+            self._off_minus_btn.setToolTip("Shift lyrics earlier by 100 ms")
+            self._off_minus_btn.clicked.connect(lambda: self._nudge_offset(-100))
+
+            self._off_lbl = QLabel("0ms")
+            self._off_lbl.setProperty("muted", True)
+
+            self._off_plus_btn = QPushButton("+100ms")
+            self._off_plus_btn.setFixedHeight(22)
+            self._off_plus_btn.setToolTip("Shift lyrics later by 100 ms")
+            self._off_plus_btn.clicked.connect(lambda: self._nudge_offset(100))
+
             self._net_btn = QPushButton("Enable Online Lookup")
             self._net_btn.setFixedHeight(22)
             self._net_btn.clicked.connect(self._toggle_network)
             top.addWidget(self._status_lbl, 1)
+            top.addWidget(self._off_minus_btn)
+            top.addWidget(self._off_lbl)
+            top.addWidget(self._off_plus_btn)
             top.addWidget(self._net_btn)
             root.addLayout(top)
 
@@ -135,10 +152,22 @@ class LyricsModule(IslandModule):
             self._sync_net_btn()
 
     def _sync_net_btn(self) -> None:
+        if hasattr(self, "_off_lbl") and self._off_lbl is not None:
+            off = max(-2000, min(2000, int(self.settings().get("sync_offset_ms", 0))))
+            self._off_lbl.setText(f"{off:+d}ms" if off else "0ms")
         if self._net_btn is None:
             return
         net = bool(self.settings().get("network_enabled", False))
         self._net_btn.setText("Online: ON" if net else "Online: OFF (Opt-in)")
+
+    def _nudge_offset(self, delta_ms: int) -> None:
+        if not self.ctx:
+            return
+        cur = int(self.settings().get("sync_offset_ms", 0))
+        nxt = max(-2000, min(2000, cur + delta_ms))
+        self.ctx.config.set_value(nxt, "module_settings", "lyrics", "sync_offset_ms")
+        self._sync_net_btn()
+        self._update_highlight()
 
     def _toggle_network(self) -> None:
         if not self.ctx:
@@ -296,7 +325,8 @@ class LyricsModule(IslandModule):
         if not self._synced or self._list is None:
             return
         elapsed = (time.monotonic() - self._pos_mono) if self._is_playing else 0.0
-        cur_sec = self._pos_sec + elapsed
+        offset_ms = max(-2000, min(2000, int(self.settings().get("sync_offset_ms", 0))))
+        cur_sec = self._pos_sec + elapsed + (offset_ms / 1000.0)
         idx = 0
         for i, (ts, _) in enumerate(self._synced):
             if ts <= cur_sec + 0.15:

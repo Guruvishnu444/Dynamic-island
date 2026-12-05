@@ -89,13 +89,10 @@ class PillPreviewWidget(QWidget):
         super().__init__(parent)
         self.setMinimumHeight(82)
         self._bg = "#0E1015"
-        self._bg_alt = "#171B24"
         self._border = "#30374A"
         self._accent = "#5B8CFF"
         self._text = "#F4F6FB"
         self._text_muted = "#9BA5BB"
-        self._glow = "#5B8CFF"
-        self._glow_enabled = True
         self._radius = 18
         self._notch = False
 
@@ -107,19 +104,13 @@ class PillPreviewWidget(QWidget):
         text: str,
         radius: int,
         notch: bool,
-        glow: str | None = None,
-        bg_alt: str | None = None,
         text_muted: str | None = None,
-        glow_enabled: bool = True,
     ) -> None:
         self._bg = bg
-        self._bg_alt = bg_alt or bg
         self._border = border
         self._accent = accent
         self._text = text
         self._text_muted = text_muted or text
-        self._glow = glow or accent
-        self._glow_enabled = glow_enabled
         self._radius = radius
         self._notch = notch
         self.update()
@@ -154,41 +145,12 @@ class PillPreviewWidget(QWidget):
         r = min(float(self._radius), h / 2.0)
         pill_rect = QRectF(x, y, w, h)
 
-        # Layered shadow + optional ambient glow
-        for step, alpha in ((3, 18), (2, 26), (1, 34)):
-            spread = step * 2.5
-            sh_rect = pill_rect.adjusted(-spread, -spread + 1.5, spread, spread + 2.5)
-            sh_path = self._pill_path(sh_rect, r + spread * 0.5, self._notch)
-            if self._glow_enabled and step <= 2:
-                c = QColor(self._glow)
-                c.setAlpha(alpha)
-            else:
-                c = QColor(0, 0, 0, alpha)
-            p.fillPath(sh_path, c)
-
         path = self._pill_path(pill_rect, r, self._notch)
-        fill_grad = QLinearGradient(pill_rect.topLeft(), pill_rect.bottomRight())
-        fill_grad.setColorAt(0.0, QColor(self._bg))
-        fill_grad.setColorAt(1.0, QColor(self._bg_alt))
-        p.fillPath(path, fill_grad)
-
-        # Inner specular rim
-        p.save()
-        p.setClipPath(path)
-        rim = QColor(255, 255, 255, 130 if is_light_pill else 26)
-        p.setPen(QPen(rim, 1.0))
-        p.drawPath(self._pill_path(pill_rect.adjusted(1.0, 1.0, -1.0, -1.0), max(2.0, r - 1.0), self._notch))
-        p.restore()
-
-        p.setPen(QPen(QColor(self._border), 1.2))
-        p.drawPath(path)
-
-        # Indicator dot
         p.setPen(Qt.PenStyle.NoPen)
-        dot_halo = QColor(self._accent)
-        dot_halo.setAlpha(60)
-        p.setBrush(dot_halo)
-        p.drawEllipse(QRectF(x + 12.0, y + h / 2.0 - 6.0, 12.0, 12.0))
+        p.fillPath(path, QColor(self._bg))
+
+        # Indicator dot (flat solid, no glow)
+        p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(self._accent))
         p.drawEllipse(QRectF(x + 14.0, y + h / 2.0 - 4.0, 8.0, 8.0))
 
