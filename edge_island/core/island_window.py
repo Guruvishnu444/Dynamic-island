@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from pathlib import Path
+import math
 import time
 from typing import Any, Optional
 
@@ -32,6 +32,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPaintEvent,
+    QPen,
     QPixmap,
     QScreen,
     QWheelEvent,
@@ -58,8 +59,9 @@ from edge_island.core.config import ConfigManager
 from edge_island.core.event_bus import EventBus
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule
-from edge_island.core.theme import ThemeManager, qcolor_from_hex
-from edge_island.core.winutil import apply_tool_window_style
+from edge_island.core.scroll_physics import PagePositionController
+from edge_island.core.theme import ThemeManager
+from edge_island.core.winutil import apply_tool_window_style, system_reduced_motion
 from edge_island.ui.widgets.icons import make_icon
 
 log = get_logger("island_window")
@@ -205,6 +207,7 @@ class _SlideOverlay(QWidget):
         self._new_pix = QPixmap()
         self._direction = 1
         self._progress = 0.0
+        self._mode = "slide_fade"
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.hide()
 
@@ -221,39 +224,82 @@ class _SlideOverlay(QWidget):
         self._progress = max(0.0, min(1.0, t))
         self.update()
 
+    def set_mode(self, mode: str) -> None:
+        self._mode = mode
+        self.update()
+
     def paintEvent(self, _event: QPaintEvent) -> None:
         w = self.width()
         if w <= 0:
             return
         p = QPainter(self)
+        if self._mode == "fade":
+            if not self._old_pix.isNull():
+                p.setOpacity(1.0 - self._progress)
+                p.drawPixmap(0, 0, self._old_pix)
+            if not self._new_pix.isNull():
+                p.setOpacity(self._progress)
+                p.drawPixmap(0, 0, self._new_pix)
+            return
+
         shift = self._progress * float(w)
         old_x = int(round(-self._direction * shift))
         new_x = int(round(self._direction * (float(w) - shift)))
         if not self._old_pix.isNull():
+            p.setOpacity(1.0 - self._progress if self._mode == "slide_fade" else 1.0)
             p.drawPixmap(old_x, 0, self._old_pix)
         if not self._new_pix.isNull():
+            p.setOpacity(self._progress if self._mode == "slide_fade" else 1.0)
             p.drawPixmap(new_x, 0, self._new_pix)
 
 
 class SlidingPageStack(QStackedWidget):
     """QStackedWidget supporting horizontal slide transitions."""
 
+    frame_sampled = Signal(float)
+    transition_completed = Signal()
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._overlay = _SlideOverlay(self)
+        self._last_frame_at: float | None = None
         self._slide_anim = QVariantAnimation(self)
         self._slide_anim.setDuration(180)
         self._slide_anim.setStartValue(0.0)
         self._slide_anim.setEndValue(1.0)
         self._slide_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._slide_anim.valueChanged.connect(lambda v: self._overlay.set_progress(float(v)))
-        self._slide_anim.finished.connect(self._overlay.hide)
+        self._slide_anim.valueChanged.connect(self._on_animation_frame)
+        self._slide_anim.finished.connect(self._on_animation_finished)
+        self._mode = "slide_fade"
+        self._motion_pair: tuple[int, int] | None = None
+
+    def configure_transition(self, mode: str, duration_ms: int) -> None:
+        self._mode = mode if mode in ("slide_fade", "slide", "fade", "none") else "slide_fade"
+        self._slide_anim.setDuration(max(1, int(duration_ms)))
+        if self._mode == "none":
+            self._slide_anim.stop()
+            self._overlay.hide()
+            self._motion_pair = None
+
+    def _on_animation_frame(self, value) -> None:
+        now = time.monotonic()
+        if self._last_frame_at is not None:
+            self.frame_sampled.emit((now - self._last_frame_at) * 1000.0)
+        self._last_frame_at = now
+        self._overlay.set_progress(float(value))
+
+    def _on_animation_finished(self) -> None:
+        self._last_frame_at = None
+        self._overlay.hide()
+        self.transition_completed.emit()
 
     def slide_to(self, target_idx: int, direction: int = 1) -> None:
         cur_idx = self.currentIndex()
         if target_idx == cur_idx or target_idx < 0 or target_idx >= self.count():
             return
-        if self.width() <= 10 or not self.isVisible():
+        if self._mode == "none" or self.width() <= 10 or not self.isVisible():
+            self._slide_anim.stop()
+            self._overlay.hide()
             self.setCurrentIndex(target_idx)
             return
         old_w = self.currentWidget()
@@ -267,7 +313,42 @@ class SlidingPageStack(QStackedWidget):
             return
         self._slide_anim.stop()
         self._overlay.start(old_pix, new_pix, direction)
+        self._overlay.set_mode(self._mode)
+        self._last_frame_at = time.monotonic()
         self._slide_anim.start()
+
+    def set_motion_frame(
+        self,
+        old_idx: int,
+        new_idx: int,
+        old_pix: QPixmap,
+        new_pix: QPixmap,
+        progress: float,
+        direction: int,
+        mode: str,
+    ) -> None:
+        pair = (old_idx, new_idx)
+        if mode == "none":
+            self._overlay.hide()
+            self._motion_pair = pair
+            return
+        if pair != self._motion_pair:
+            self._slide_anim.stop()
+            self._overlay.start(old_pix, new_pix, direction)
+            self._motion_pair = pair
+        self._overlay._direction = 1 if direction >= 0 else -1
+        self._overlay.set_mode(mode)
+        self._overlay.set_progress(progress)
+
+    def finish_motion(self, target_idx: int) -> None:
+        self._slide_anim.stop()
+        self.setCurrentIndex(target_idx)
+        self._motion_pair = None
+        self._overlay.hide()
+
+    def clear_motion_frame(self) -> None:
+        self._motion_pair = None
+        self._overlay.hide()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -330,9 +411,21 @@ class IslandWindow(QWidget):
         self._drag_moved: bool = False
         self._pin_grace_until: float = 0.0
         self._wheel_accum: int = 0
-        self._last_page_switch_mono: float = 0.0
         self._last_scroll_end_mono: float = 0.0
         self._was_at_scroll_end: bool = False
+        self._page_motion = PagePositionController()
+        self._page_motion_last_tick = time.monotonic()
+        self._page_motion_pair: tuple[int, int] | None = None
+        self._page_motion_direction = 1
+        self._page_frame_times: list[float] = []
+        self._page_motion_timer = QTimer(self)
+        self._page_motion_timer.setInterval(16)
+        self._page_motion_timer.timeout.connect(self._advance_page_motion)
+
+        self._glow_started_mono = time.monotonic()
+        self._active_glow_timer = QTimer(self)
+        self._active_glow_timer.setInterval(50)
+        self._active_glow_timer.timeout.connect(self.update)
 
         self.setWindowTitle("Edge Island")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -385,6 +478,8 @@ class IslandWindow(QWidget):
             qt_app.primaryScreenChanged.connect(lambda _s: self._on_display_or_wallpaper_changed())
 
         self._build_inner_ui()
+        self._page_stack.frame_sampled.connect(self._collect_page_frame_sample)
+        self._page_stack.transition_completed.connect(self._log_page_frame_stats)
 
         self._activities.active_changed.connect(self._on_activity_changed)
         self._bus.subscribe("config_reloaded", self._on_config_reloaded)
@@ -392,6 +487,8 @@ class IslandWindow(QWidget):
 
         self._apply_theme()
         self._configure_animator()
+        self._system_reduced_motion_cache = None
+        self._configure_page_transitions()
         self._evaluate_edge_line_color()
         self._snap_tucked_hidden()
 
@@ -562,6 +659,8 @@ class IslandWindow(QWidget):
 
     def rebuild_pages(self) -> None:
         """Register lazy page hosts for modules; instantiate expanded_view() only on demand."""
+        self._page_motion_timer.stop()
+        self._page_stack.finish_motion(max(0, self._page_stack.currentIndex()))
         current_mod_id = None
         idx = self._page_stack.currentIndex()
         if 0 <= idx < len(self._page_modules):
@@ -597,6 +696,7 @@ class IslandWindow(QWidget):
             self._page_title.setText("Edge Island")
             self._dots_bar.set_pages(1, 0)
             self._dots_bar.hide()
+            self._page_motion.set_pages(1, 0)
         else:
             target_idx = 0
             lookup_id = current_mod_id
@@ -609,7 +709,9 @@ class IslandWindow(QWidget):
                         break
             self._dots_bar.setVisible(len(self._page_modules) > 1)
             self._page_stack.setCurrentIndex(target_idx)
+            self._page_motion.set_pages(len(self._page_modules), target_idx)
             self._on_page_changed(target_idx)
+        self._page_motion_pair = None
 
     def _ensure_page_populated(self, idx: int) -> None:
         if idx in self._page_populated or not (0 <= idx < len(self._page_modules)):
@@ -629,6 +731,7 @@ class IslandWindow(QWidget):
         cur = self._page_stack.currentIndex()
         if idx == cur or not (0 <= idx < len(self._page_modules)):
             return
+        self._cancel_page_motion()
         direction = 1 if idx > cur else -1
         self._ensure_page_populated(idx)
         self._page_stack.slide_to(idx, direction)
@@ -639,6 +742,7 @@ class IslandWindow(QWidget):
         count = len(self._page_modules)
         if count <= 1 or delta == 0:
             return
+        self._cancel_page_motion()
         cur = self._page_stack.currentIndex()
         wrap = bool(self._config.get("behavior", "scroll_wrap", default=True))
         if wrap:
@@ -655,6 +759,7 @@ class IslandWindow(QWidget):
 
     def show_module_page(self, module_id: str) -> None:
         """Switch expanded view to a specific module ID and expand."""
+        self._cancel_page_motion()
         for i, m in enumerate(self._page_modules):
             if m.id == module_id:
                 self._ensure_page_populated(i)
@@ -808,6 +913,7 @@ class IslandWindow(QWidget):
 
         if new_state == IslandState.HIDDEN:
             self._state = new_state
+            self._sync_active_glow_timer()
             self._bus.emit("island_state_changed", new_state.value)
             self._edge_hide_timer.stop()
             self._edge_reveal_timer.stop()
@@ -823,6 +929,7 @@ class IslandWindow(QWidget):
             self._edge_hide_timer.stop()
 
         self._state = new_state
+        self._sync_active_glow_timer()
         self._bus.emit("island_edge_tucked", False)
         self._bus.emit("island_state_changed", new_state.value)
         self._clear_follow_strips()
@@ -841,16 +948,6 @@ class IslandWindow(QWidget):
 
         if new_state == IslandState.IDLE and not self._pinned:
             self._tuck_to_edge()
-
-    def _snap_to_state(self, state: IslandState) -> None:
-        self._state = state
-        if state == IslandState.HIDDEN:
-            self.hide()
-            return
-        self._sync_content_visibility(state, fade=False)
-        rect, radius = self._target_geometry(state)
-        self._animator.snap(rect, radius, opacity=1.0)
-        self.setWindowOpacity(1.0)
 
     def _sync_content_visibility(self, state: IslandState, fade: bool = True) -> None:
         self._mount_mascot_for_state(state)
@@ -880,6 +977,13 @@ class IslandWindow(QWidget):
         else:
             self._content_fade.stop()
             self._content_opacity.setOpacity(1.0)
+
+    def refresh_compact_width(self) -> None:
+        """Animate to the current compact width hint when its content changes."""
+        if self._state != IslandState.COMPACT or self._compact_active_child is None:
+            return
+        rect, radius = self._target_geometry(self._state)
+        self._animator.animate_to(rect, radius, opacity=1.0)
 
     def _target_screen(self) -> Optional[QScreen]:
         screens = QApplication.screens()
@@ -925,6 +1029,10 @@ class IslandWindow(QWidget):
             h = float(sizes.get("idle_height", 32)) * scale
         elif state == IslandState.COMPACT:
             w = float(sizes.get("compact_width", 290)) * scale
+            if self._compact_active_child is not None:
+                hint = self._compact_active_child.property("compactWidthHint")
+                if isinstance(hint, (int, float)) and hint > 0:
+                    w = min(w, float(hint) * scale)
             h = float(sizes.get("compact_height", 42)) * scale
         else:
             w = float(sizes.get("expanded_width", 440)) * scale
@@ -1154,10 +1262,6 @@ class IslandWindow(QWidget):
         else:
             self._edge_reveal_timer.start(delay)
 
-    def _schedule_edge_hide(self, _delay_override_ms: Optional[int] = None) -> None:
-        # Maintained cleanly via collapse_after_leave -> _tuck_to_edge()
-        self._collapse_after_leave()
-
     def _on_edge_hide_timeout(self) -> None:
         if self._pinned or self._menu_open or self._activities.current is not None:
             return
@@ -1262,7 +1366,7 @@ class IslandWindow(QWidget):
         path = self._build_shell_path(rect, r, dock_side, notch)
         painter.setPen(Qt.PenStyle.NoPen)
 
-        # Flat solid pill background (no gradient, glow, border stroke, rim, or shadow)
+        # Keep the shell flat while allowing an optional hairline and live-state pulse.
         opacity = float(self._theme.data.get("opacity", 0.96))
         bg = self._theme.color("background", opacity)
         painter.fillPath(path, bg)
@@ -1279,12 +1383,33 @@ class IslandWindow(QWidget):
             painter.fillRect(rect, hover_tint)
             painter.restore()
 
+        live = bool(self._activities.current) or self._cam_active or self._mic_active
+        if (
+            bool(self._config.get("animation", "active_glow", default=False))
+            and live
+            and self._state in (IslandState.COMPACT, IslandState.EXPANDED)
+        ):
+            glow = self._theme.color("accent_glow")
+            pulse = 0.55 + 0.45 * math.sin((time.monotonic() - self._glow_started_mono) * math.tau / 1.8)
+            glow.setAlphaF(glow.alphaF() * max(0.0, pulse))
+            if glow.alpha() > 0:
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(glow, 3.0))
+                painter.drawPath(path)
+
+        if bool(self._config.get("appearance", "border", default=False)):
+            border = self._theme.color("border")
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(border, 1.0))
+            painter.drawPath(path)
+
         self._paint_privacy_dots(painter, rect, tucked=False, dock_side=dock_side)
 
     def set_privacy_indicators(self, cam_active: bool, mic_active: bool) -> None:
         if (cam_active, mic_active) != (self._cam_active, self._mic_active):
             self._cam_active = cam_active
             self._mic_active = mic_active
+            self._sync_active_glow_timer()
             self.update()
 
     def _paint_privacy_dots(
@@ -1375,19 +1500,6 @@ class IslandWindow(QWidget):
             path.quadTo(x, y, x + r, y)
             path.closeSubpath()
         return path
-
-    def _effective_glow_color(self) -> QColor:
-        return self._theme.color("accent")
-
-    @staticmethod
-    def _blend_colors(c1: QColor, c2: QColor, t: float) -> QColor:
-        t = max(0.0, min(1.0, t))
-        return QColor(
-            int(c1.red() * (1 - t) + c2.red() * t),
-            int(c1.green() * (1 - t) + c2.green() * t),
-            int(c1.blue() * (1 - t) + c2.blue() * t),
-            int(c1.alpha() * (1 - t) + c2.alpha() * t),
-        )
 
     def _point_in_pill(self, pos: QPoint, margin: int = 4) -> bool:
         return self._pill_rect.adjusted(-margin, -margin, margin, margin).contains(
@@ -1556,7 +1668,91 @@ class IslandWindow(QWidget):
             return False
         dx = int(event.angleDelta().x())
         dy = int(event.angleDelta().y())
-        primary = dx if abs(dx) > abs(dy) else dy
+        pixel = event.pixelDelta()
+        px, py = int(pixel.x()), int(pixel.y())
+        has_pixels = px != 0 or py != 0
+        primary = (px if abs(px) > abs(py) else py) if has_pixels else (dx if abs(dx) > abs(dy) else dy)
+        phase = event.phase()
+        phase_names = {
+            Qt.ScrollPhase.ScrollBegin: "begin",
+            Qt.ScrollPhase.ScrollUpdate: "update",
+            Qt.ScrollPhase.ScrollEnd: "end",
+            Qt.ScrollPhase.ScrollMomentum: "momentum",
+        }
+        phase_name = phase_names.get(phase, "none")
+        self._log_page_input(dx, dy, px, py, phase_name, "received")
+        if not self._page_motion.momentum.accepts(phase_name):
+            self._log_page_input(dx, dy, px, py, phase_name, "momentum-suppressed")
+            return True
+
+        if primary == 0 and phase_name not in ("begin", "end"):
+            return False
+
+        now = time.monotonic()
+        if phase_name == "begin":
+            self._page_motion.momentum.begin()
+            if self._is_header_or_dots_widget(target_widget):
+                self._page_motion.begin_touch(now)
+                self._page_motion_last_tick = now
+                self._page_motion_timer.start()
+                self._log_page_input(dx, dy, px, py, phase_name, "begin")
+                return True
+            return False
+
+        # Trackpad deltas stay continuous; mouse wheel detents are queued as page steps.
+        is_touch_update = has_pixels or phase_name in ("update", "end")
+        if is_touch_update and phase_name != "end":
+            if not self._is_header_or_dots_widget(target_widget):
+                sa = self._find_scrollable_ancestor(target_widget, self._page_stack)
+                if sa is not None:
+                    use_h = abs(px or dx) > abs(py or dy) and sa.horizontalScrollBar().maximum() > sa.horizontalScrollBar().minimum()
+                    bar = sa.horizontalScrollBar() if use_h else sa.verticalScrollBar()
+                    moving_forward = primary < 0
+                    at_end = (bar.value() >= bar.maximum()) if moving_forward else (bar.value() <= bar.minimum())
+                    if not at_end:
+                        self._was_at_scroll_end = False
+                        self._wheel_accum = 0
+                        return False
+                    if not self._was_at_scroll_end:
+                        self._was_at_scroll_end = True
+                        self._last_scroll_end_mono = now
+                        self._wheel_accum = 0
+                        self._log_page_input(dx, dy, px, py, phase_name, "scroll-boundary")
+                        return True
+                    if now - self._last_scroll_end_mono < 0.180:
+                        return True
+                else:
+                    self._was_at_scroll_end = False
+            else:
+                self._was_at_scroll_end = False
+
+            if primary == 0:
+                return True
+            invert = bool(self._config.get("behavior", "scroll_invert", default=False))
+            scroll_delta = -float(primary)
+            if invert:
+                scroll_delta = -scroll_delta
+            smoothing = float(self._config.get("behavior", "scroll_smoothing", default=0.55))
+            page_span = max(180.0, float(self._page_stack.width()) * (0.72 + 0.22 * smoothing))
+            delta_pages = scroll_delta / page_span if has_pixels else scroll_delta / 120.0
+            self._page_motion.touch_delta(delta_pages, now, bool(self._config.get("behavior", "scroll_wrap", default=True)))
+            self._page_motion_direction = 1 if delta_pages >= 0 else -1
+            self._page_motion_last_tick = now
+            self._page_motion_timer.start()
+            self._log_page_input(dx, dy, px, py, phase_name, "touch-update")
+            return True
+
+        if phase_name == "end":
+            self._page_motion.settle_touch(
+                now,
+                float(self._config.get("behavior", "snap_strength", default=0.5)),
+                bool(self._config.get("behavior", "scroll_wrap", default=True)),
+            )
+            self._page_motion_last_tick = now
+            self._page_motion_timer.start()
+            self._log_page_input(dx, dy, px, py, phase_name, "touch-end")
+            return True
+
         if primary == 0:
             return False
 
@@ -1568,7 +1764,6 @@ class IslandWindow(QWidget):
                 bar = sa.horizontalScrollBar() if use_h else sa.verticalScrollBar()
                 moving_forward = primary < 0
                 at_end = (bar.value() >= bar.maximum()) if moving_forward else (bar.value() <= bar.minimum())
-                now = time.monotonic()
                 if not at_end:
                     self._was_at_scroll_end = False
                     self._wheel_accum = 0
@@ -1577,24 +1772,180 @@ class IslandWindow(QWidget):
                     self._was_at_scroll_end = True
                     self._last_scroll_end_mono = now
                     self._wheel_accum = 0
+                    self._log_page_input(dx, dy, px, py, phase_name, "scroll-boundary")
                     return True
                 if (now - self._last_scroll_end_mono) < 0.180:
-                    self._last_scroll_end_mono = now
                     self._wheel_accum = 0
                     return True
+            else:
+                self._was_at_scroll_end = False
+        else:
+            self._was_at_scroll_end = False
 
         step_dir = 1 if primary < 0 else -1
-        if bool(self._config.get("behavior", "scroll_invert", default=False)):
-            step_dir = -step_dir
-
         self._wheel_accum += primary
-        if abs(self._wheel_accum) >= 120:
-            self._wheel_accum = 0
-            now = time.monotonic()
-            if (now - self._last_page_switch_mono) >= 0.220:
-                self._last_page_switch_mono = now
-                self.step_page(step_dir)
+        notches = abs(self._wheel_accum) // 120
+        if notches:
+            self._wheel_accum -= (120 * notches) * (1 if self._wheel_accum > 0 else -1)
+            self._page_frame_times.clear()
+            invert = bool(self._config.get("behavior", "scroll_invert", default=False))
+            if invert:
+                step_dir = -step_dir
+            self._page_motion.queue_wheel(
+                step_dir,
+                int(notches),
+                bool(self._config.get("behavior", "scroll_wrap", default=True)),
+                now,
+            )
+            self._page_motion_direction = step_dir
+            self._page_motion_last_tick = now
+            self._page_motion_timer.start()
+            self._log_page_input(dx, dy, px, py, phase_name, f"wheel-{int(notches)}")
         return True
+
+    def _log_page_input(self, dx: int, dy: int, px: int, py: int, phase: str, action: str) -> None:
+        if bool(self._config.get("debug", "page_input", default=False)):
+            log.debug(
+                "Page input angle=(%d,%d) pixel=(%d,%d) phase=%s action=%s",
+                dx,
+                dy,
+                px,
+                py,
+                phase,
+                action,
+            )
+
+    def _cancel_page_motion(self) -> None:
+        if not hasattr(self, "_page_motion_timer"):
+            return
+        self._page_motion_timer.stop()
+        current = max(0, self._page_stack.currentIndex())
+        self._page_motion.set_pages(max(1, len(self._page_modules)), current)
+        self._page_stack.finish_motion(current)
+        self._page_motion_pair = None
+        self._page_frame_times.clear()
+
+    def _advance_page_motion(self) -> None:
+        if len(self._page_modules) <= 1:
+            self._page_motion_timer.stop()
+            return
+        now = time.monotonic()
+        dt = max(0.001, now - self._page_motion_last_tick)
+        self._page_motion_last_tick = now
+        wrap = bool(self._config.get("behavior", "scroll_wrap", default=True))
+
+        if self._page_motion.gesture_active:
+            if self._page_motion.settle_if_idle(
+                now,
+                float(self._config.get("behavior", "snap_strength", default=0.5)),
+                wrap,
+            ):
+                self._log_page_input(0, 0, 0, 0, "idle", "touch-idle-settle")
+
+        if not self._page_motion.gesture_active and self._effective_page_transition() == "none":
+            self._page_motion.position = self._page_motion.target
+            self._page_motion.velocity = 0.0
+
+        if self._page_motion.is_animating:
+            if bool(self._config.get("debug", "frame_stats", default=False)):
+                self._page_frame_times.append(dt * 1000.0)
+            smoothing = max(0.0, min(1.0, float(self._config.get("behavior", "scroll_smoothing", default=0.55))))
+            stiffness = 740.0 - 620.0 * smoothing
+            damping = 14.0 + 40.0 * smoothing
+            anim_cfg = self._config.get("animation", default={})
+            speed = max(0.5, min(2.0, float(anim_cfg.get("speed", 1.0))))
+            self._page_motion.step(dt * speed, stiffness, damping)
+
+        if self._page_motion.gesture_active or self._page_motion.is_animating:
+            self._update_page_motion_overlay()
+            return
+
+        target_page = self._page_motion.normalize_position(wrap)
+        previous = self._page_stack.currentIndex()
+        self._page_stack.finish_motion(target_page)
+        self._page_motion_pair = None
+        self._page_motion_timer.stop()
+        if target_page != previous:
+            self._show_page_toast(self._page_modules[target_page].name)
+            self._bus.emit("island_interacted", "page_step")
+        self._log_page_frame_stats()
+
+    def _update_page_motion_overlay(self) -> None:
+        count = len(self._page_modules)
+        if count <= 1:
+            return
+        position = self._page_motion.position
+        direction = self._page_motion_direction
+        if abs(self._page_motion.velocity) > 0.015:
+            direction = 1 if self._page_motion.velocity > 0 else -1
+        elif abs(self._page_motion.target - position) > 0.002:
+            direction = 1 if self._page_motion.target > position else -1
+
+        if direction > 0:
+            old_raw = math.floor(position)
+            new_raw = old_raw + 1
+            progress = position - old_raw
+        else:
+            old_raw = math.ceil(position)
+            new_raw = old_raw - 1
+            progress = old_raw - position
+        if not bool(self._config.get("behavior", "scroll_wrap", default=True)):
+            old_raw = max(0, min(count - 1, old_raw))
+            new_raw = max(0, min(count - 1, new_raw))
+        old_idx, new_idx = old_raw % count, new_raw % count
+        if old_idx == new_idx:
+            self._page_stack.clear_motion_frame()
+            self._page_motion_pair = None
+            return
+
+        for idx in (old_idx, new_idx):
+            self._ensure_page_populated(idx)
+        old_widget = self._page_stack.widget(old_idx)
+        new_widget = self._page_stack.widget(new_idx)
+        if old_widget is None or new_widget is None:
+            return
+        size = self._page_stack.size()
+        old_widget.resize(size)
+        new_widget.resize(size)
+        pair = (old_idx, new_idx)
+        if pair != self._page_motion_pair:
+            old_pix = old_widget.grab()
+            new_pix = new_widget.grab()
+        else:
+            old_pix = QPixmap()
+            new_pix = QPixmap()
+        mode = self._effective_page_transition()
+        self._page_stack.set_motion_frame(
+            old_idx,
+            new_idx,
+            old_pix,
+            new_pix,
+            max(0.0, min(1.0, progress)),
+            direction,
+            mode,
+        )
+        self._page_motion_pair = (old_idx, new_idx)
+
+    def _log_page_frame_stats(self) -> None:
+        if not self._page_frame_times:
+            return
+        values = sorted(self._page_frame_times)
+        self._page_frame_times.clear()
+
+        def percentile(fraction: float) -> float:
+            return values[min(len(values) - 1, max(0, round((len(values) - 1) * fraction)))]
+
+        log.info(
+            "Page transition frame time: p50=%.2f ms p95=%.2f ms max=%.2f ms (%d frames)",
+            percentile(0.50),
+            percentile(0.95),
+            values[-1],
+            len(values),
+        )
+
+    def _collect_page_frame_sample(self, elapsed_ms: float) -> None:
+        if bool(self._config.get("debug", "frame_stats", default=False)):
+            self._page_frame_times.append(float(elapsed_ms))
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         if self._state == IslandState.EXPANDED and not self._edge_tucked and self._point_in_pill(event.position().toPoint()):
@@ -1733,6 +2084,7 @@ class IslandWindow(QWidget):
             self._tuck_to_edge()
 
     def _on_activity_changed(self, activity: Optional[Activity]) -> None:
+        self._sync_active_glow_timer()
         # Clear old compact child
         if self._compact_active_child is not None:
             self._compact_layout.removeWidget(self._compact_active_child)
@@ -1779,20 +2131,26 @@ class IslandWindow(QWidget):
             and (self._state == IslandState.IDLE or self._edge_tucked)
         ):
             self.set_state(IslandState.COMPACT)
+        else:
+            self.refresh_compact_width()
         self.update()
 
     def _on_page_changed(self, idx: int) -> None:
+        if not self._page_motion_timer.isActive():
+            self._page_motion.set_pages(max(1, len(self._page_modules)), max(0, idx))
         if 0 <= idx < len(self._page_modules):
             if self._state == IslandState.EXPANDED:
                 self._ensure_page_populated(idx)
             mod = self._page_modules[idx]
             self._page_title.setText(mod.name)
             self._dots_bar.set_pages(len(self._page_modules), idx)
+            self._bus.emit("current_page_changed", mod.id)
             if bool(self._config.get("behavior", "remember_last_page", default=True)):
                 self._last_page_save_timer.start()
         else:
             self._page_title.setText("Edge Island")
             self._dots_bar.set_pages(1, 0)
+            self._bus.emit("current_page_changed", "")
 
     def _refresh_idle_summary(self) -> None:
         if self._safe_mode_notice:
@@ -1804,7 +2162,7 @@ class IslandWindow(QWidget):
         self._idle_label.setText("Edge Island")
 
     def set_idle_text(self, text: str) -> None:
-        """Update the idle pill label."""
+        """Update the idle pill label for modules and plugins."""
         if not self._safe_mode_notice:
             self._idle_label.setText(text)
 
@@ -1878,6 +2236,32 @@ class IslandWindow(QWidget):
             damping=float(anim.get("damping", 28.0)),
         )
 
+    def _system_reduced_motion(self) -> bool:
+        return system_reduced_motion()
+
+    def _effective_page_transition(self) -> str:
+        anim = self._config.get("animation", default={})
+        mode = str(anim.get("page_transition", "slide_fade"))
+        reduce_motion = str(anim.get("reduce_motion", "auto"))
+        if reduce_motion == "on" or (reduce_motion == "auto" and self._system_reduced_motion()):
+            return "none"
+        return mode if mode in ("slide_fade", "slide", "fade", "none") else "slide_fade"
+
+    def _configure_page_transitions(self) -> None:
+        anim = self._config.get("animation", default={})
+        speed = max(0.5, min(2.0, float(anim.get("speed", 1.0))))
+        self._page_stack.configure_transition(self._effective_page_transition(), round(180 / speed))
+
+    def _sync_active_glow_timer(self) -> None:
+        enabled = bool(self._config.get("animation", "active_glow", default=False))
+        live = bool(self._activities.current) or self._cam_active or self._mic_active
+        should_run = enabled and live and self._state in (IslandState.COMPACT, IslandState.EXPANDED)
+        if should_run and not self._active_glow_timer.isActive():
+            self._glow_started_mono = time.monotonic()
+            self._active_glow_timer.start()
+        elif not should_run and self._active_glow_timer.isActive():
+            self._active_glow_timer.stop()
+
     def _sync_header_icons(self) -> None:
         fg = str(self._theme.data.get("text_primary", "#F4F6FB"))
         accent = str(self._theme.data.get("accent", "#5B8CFF"))
@@ -1905,6 +2289,8 @@ class IslandWindow(QWidget):
             self._theme.load_theme(theme_name, emit=False)
             self._apply_theme()
         self._configure_animator()
+        self._configure_page_transitions()
+        self._sync_active_glow_timer()
         self._evaluate_edge_line_color()
 
         if self._edge_tucked:

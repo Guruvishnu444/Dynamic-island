@@ -4,16 +4,29 @@ from __future__ import annotations
 
 import json
 import time
+from collections import deque
 from typing import Any, Optional
 import urllib.request
 
 import psutil
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QGraphicsOpacityEffect,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QVBoxLayout,
+    QWidget,
+)
 
 from edge_island.core.activity_manager import Activity
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
+from edge_island.core.winutil import system_reduced_motion
+from edge_island.modules.media_art import ease_bar_value
+from edge_island.ui.widgets.icons import make_pixmap
 
 log = get_logger("modules.system_stats")
 
@@ -33,6 +46,45 @@ def _fmt_eta(secs: int) -> str:
     return f"{h}h {rem}m" if h > 0 else f"{rem}m"
 
 
+class _Sparkline(QWidget):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(62, 18)
+        self._values: deque[float] = deque(maxlen=60)
+        self._color = QColor()
+
+    def set_samples(self, values: list[float], color: str) -> None:
+        self._values = deque(values[-60:], maxlen=60)
+        self._color = QColor(color)
+        self.update()
+
+    def paintEvent(self, _event: Any) -> None:
+        if len(self._values) < 2 or self._color.alpha() == 0:
+            return
+        width = max(1, self.width() - 2)
+        height = max(1, self.height() - 2)
+        points = [
+            (1 + i * width / (len(self._values) - 1), 1 + height * (1.0 - max(0.0, min(100.0, value)) / 100.0))
+            for i, value in enumerate(self._values)
+        ]
+        line = QPainterPath()
+        line.moveTo(*points[0])
+        for point in points[1:]:
+            line.lineTo(*point)
+        area = QPainterPath(line)
+        area.lineTo(points[-1][0], self.height() - 1)
+        area.lineTo(points[0][0], self.height() - 1)
+        area.closeSubpath()
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        fill = QColor(self._color)
+        fill.setAlphaF(0.15)
+        painter.fillPath(area, fill)
+        painter.setPen(QPen(self._color, 1.0))
+        painter.drawPath(line)
+
+
 class SystemStatsModule(IslandModule):
     id = "system_stats"
     name = "System Info"
@@ -43,7 +95,11 @@ class SystemStatsModule(IslandModule):
     def __init__(self) -> None:
         super().__init__()
         self._poll_timer = QTimer()
+        self._poll_timer.setInterval(1000)
         self._poll_timer.timeout.connect(self._poll)
+        self._anim_timer = QTimer()
+        self._anim_timer.setInterval(33)
+        self._anim_timer.timeout.connect(self._animate_bars)
 
         self._battery_timer = QTimer()
         self._battery_timer.setInterval(8000)
@@ -55,17 +111,33 @@ class SystemStatsModule(IslandModule):
         self._low_battery_notified: bool = False
         self._island_state = "idle"
         self._paused = False
+        self._page_visible = False
 
         self._expanded: Optional[QWidget] = None
         self._cpu_bar: Optional[QProgressBar] = None
         self._cpu_val: Optional[QLabel] = None
+        self._cpu_spark: Optional[_Sparkline] = None
         self._ram_bar: Optional[QProgressBar] = None
         self._ram_val: Optional[QLabel] = None
+        self._ram_spark: Optional[_Sparkline] = None
         self._disk_bar: Optional[QProgressBar] = None
         self._disk_val: Optional[QLabel] = None
+        self._disk_spark: Optional[_Sparkline] = None
         self._bat_lbl: Optional[QLabel] = None
-        self._net_lbl: Optional[QLabel] = None
+        self._bat_icon: Optional[QLabel] = None
+        self._net_down_lbl: Optional[QLabel] = None
+        self._net_up_lbl: Optional[QLabel] = None
         self._temp_lbl: Optional[QLabel] = None
+        self._targets = {"cpu": 0.0, "ram": 0.0, "disk": 0.0}
+        self._display = dict(self._targets)
+        self._histories = {name: deque(maxlen=60) for name in self._targets}
+        self._last_anim_mono = time.monotonic()
+        self._last_high = {name: False for name in self._targets}
+        self._bar_effects: dict[str, QGraphicsOpacityEffect] = {}
+        self._bar_pulses: dict[str, QPropertyAnimation] = {}
+        self._charging = False
+        self._charge_animation: QPropertyAnimation | None = None
+        self._charge_effect: QGraphicsOpacityEffect | None = None
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
@@ -74,19 +146,23 @@ class SystemStatsModule(IslandModule):
         if bat is not None:
             self._last_plugged = bool(bat.power_plugged)
 
-        interval = int(self.settings().get("poll_interval_ms", 2000))
-        self._poll_timer.setInterval(max(1000, interval))
+        self._poll_timer.setInterval(1000)
 
         ctx.event_bus.subscribe("island_state_changed", self._on_state_changed)
         ctx.event_bus.subscribe("island_paused", self._on_paused)
+        ctx.event_bus.subscribe("current_page_changed", self._on_page_changed)
         self._battery_timer.start()
 
     def stop(self) -> None:
         self._poll_timer.stop()
+        self._anim_timer.stop()
         self._battery_timer.stop()
+        if self._charge_animation:
+            self._charge_animation.stop()
         if self.ctx:
             self.ctx.event_bus.unsubscribe("island_state_changed", self._on_state_changed)
             self.ctx.event_bus.unsubscribe("island_paused", self._on_paused)
+            self.ctx.event_bus.unsubscribe("current_page_changed", self._on_page_changed)
             self.ctx.activity_manager.clear_source(self.id)
 
     def is_active(self) -> bool:
@@ -102,18 +178,38 @@ class SystemStatsModule(IslandModule):
             grid = QGridLayout()
             grid.setSpacing(6)
 
-            self._cpu_bar, self._cpu_val = self._add_metric_row(grid, 0, "CPU")
-            self._ram_bar, self._ram_val = self._add_metric_row(grid, 1, "RAM")
-            self._disk_bar, self._disk_val = self._add_metric_row(grid, 2, "Disk")
+            self._cpu_bar, self._cpu_spark, self._cpu_val = self._add_metric_row(grid, 0, "CPU")
+            self._ram_bar, self._ram_spark, self._ram_val = self._add_metric_row(grid, 1, "RAM")
+            self._disk_bar, self._disk_spark, self._disk_val = self._add_metric_row(grid, 2, "Disk")
             root.addLayout(grid)
 
             info_row = QHBoxLayout()
             self._bat_lbl = QLabel("Battery: --")
-            self._net_lbl = QLabel("Net: --")
-            self._net_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self._bat_icon = QLabel()
+            self._bat_icon.setFixedSize(16, 16)
+            self._net_down_lbl = QLabel("↓ 0 B/s")
+            self._net_up_lbl = QLabel("↑ 0 B/s")
+            for label in (self._net_down_lbl, self._net_up_lbl):
+                label.setFixedWidth(112)
+                label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                font = label.font()
+                font.setFamilies(["Consolas", "Cascadia Mono", "Segoe UI"])
+                font.setFixedPitch(True)
+                label.setFont(font)
+            info_row.addWidget(self._bat_icon)
             info_row.addWidget(self._bat_lbl, 1)
-            info_row.addWidget(self._net_lbl, 1)
+            info_row.addWidget(self._net_down_lbl)
+            info_row.addWidget(self._net_up_lbl)
             root.addLayout(info_row)
+
+            self._charge_effect = QGraphicsOpacityEffect(self._bat_icon)
+            self._bat_icon.setGraphicsEffect(self._charge_effect)
+            self._charge_animation = QPropertyAnimation(self._charge_effect, b"opacity", self._bat_icon)
+            self._charge_animation.setDuration(1800)
+            self._charge_animation.setStartValue(0.78)
+            self._charge_animation.setEndValue(1.0)
+            self._charge_animation.setEasingCurve(QEasingCurve.Type.InOutSine)
+            self._charge_animation.setLoopCount(-1)
 
             self._temp_lbl = QLabel("")
             self._temp_lbl.setProperty("muted", True)
@@ -121,36 +217,50 @@ class SystemStatsModule(IslandModule):
             root.addWidget(self._temp_lbl)
 
             self._expanded = w
-            self._poll()
+            self._apply_sparkline_visibility()
         return self._expanded
 
     @staticmethod
     def _add_metric_row(
         grid: QGridLayout, row: int, label: str
-    ) -> tuple[QProgressBar, QLabel]:
+    ) -> tuple[QProgressBar, _Sparkline, QLabel]:
         name_lbl = QLabel(label)
         name_lbl.setFixedWidth(40)
         bar = QProgressBar()
         bar.setRange(0, 100)
         bar.setTextVisible(False)
         bar.setFixedHeight(8)
+        spark = _Sparkline()
+        spark.hide()
         val_lbl = QLabel("0%")
-        val_lbl.setFixedWidth(96)
+        val_lbl.setFixedWidth(88)
         val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        font = val_lbl.font()
+        font.setFamilies(["Consolas", "Cascadia Mono", "Segoe UI"])
+        font.setFixedPitch(True)
+        val_lbl.setFont(font)
         grid.addWidget(name_lbl, row, 0)
         grid.addWidget(bar, row, 1)
-        grid.addWidget(val_lbl, row, 2)
-        return bar, val_lbl
+        grid.addWidget(spark, row, 2)
+        grid.addWidget(val_lbl, row, 3)
+        return bar, spark, val_lbl
 
     def on_event(self, event: str, _data: Any) -> None:
         if event == "config_reloaded":
-            interval = int(self.settings().get("poll_interval_ms", 2000))
-            self._poll_timer.setInterval(max(1000, interval))
+            self._poll_timer.setInterval(1000)
+            self._apply_sparkline_visibility()
+            self._sync_timers()
 
     def _on_state_changed(self, _event: str, state: Any) -> None:
         self._island_state = str(state)
         self._sync_timers()
-        if self._island_state == "expanded" and self._expanded is not None:
+        if self._island_state == "expanded" and self._page_visible and self._expanded is not None:
+            self._poll()
+
+    def _on_page_changed(self, _event: str, page_id: Any) -> None:
+        self._page_visible = str(page_id) == self.id
+        self._sync_timers()
+        if self._page_visible and self._island_state == "expanded":
             self._poll()
 
     def _on_paused(self, _event: str, paused: Any) -> None:
@@ -160,15 +270,28 @@ class SystemStatsModule(IslandModule):
     def _sync_timers(self) -> None:
         if self._paused or self._island_state == "hidden":
             self._poll_timer.stop()
+            self._anim_timer.stop()
             self._battery_timer.stop()
+            if self._charge_animation:
+                self._charge_animation.stop()
             return
         if not self._battery_timer.isActive():
             self._battery_timer.start()
-        if self._island_state == "expanded":
+        if self._island_state == "expanded" and self._page_visible:
             if not self._poll_timer.isActive():
                 self._poll_timer.start()
+            if self._animations_enabled() and not self._anim_timer.isActive():
+                self._anim_timer.start()
+            elif not self._animations_enabled():
+                self._anim_timer.stop()
+            if self._charging and self._animations_enabled() and self._charge_animation:
+                if self._charge_animation.state() != QPropertyAnimation.State.Running:
+                    self._charge_animation.start()
         else:
             self._poll_timer.stop()
+            self._anim_timer.stop()
+            if self._charge_animation:
+                self._charge_animation.stop()
 
     def _check_battery_transition(self) -> None:
         bat = psutil.sensors_battery()
@@ -203,26 +326,78 @@ class SystemStatsModule(IslandModule):
             self._low_battery_notified = False
         self._last_plugged = plugged
 
-    def _apply_bar_threshold(self, bar: QProgressBar, val_lbl: QLabel, pct: float) -> None:
+    def _animations_enabled(self) -> bool:
+        if not self.ctx:
+            return False
+        reduce_motion = str(self.ctx.config.get("animation", "reduce_motion", default="auto"))
+        return reduce_motion != "on" and not (
+            reduce_motion == "auto" and system_reduced_motion()
+        )
+
+    def _apply_sparkline_visibility(self) -> None:
+        visible = bool(self.settings().get("sparklines", False))
+        for spark in (self._cpu_spark, self._ram_spark, self._disk_spark):
+            if spark:
+                spark.setVisible(visible)
+
+    def _animate_bars(self) -> None:
+        now = time.monotonic()
+        elapsed = min(0.1, max(0.0, now - self._last_anim_mono))
+        self._last_anim_mono = now
+        bars = {
+            "cpu": self._cpu_bar,
+            "ram": self._ram_bar,
+            "disk": self._disk_bar,
+        }
+        if not self._animations_enabled():
+            self._display.update(self._targets)
+        else:
+            for name, target in self._targets.items():
+                value = ease_bar_value(self._display[name], target, elapsed, 0.3)
+                self._display[name] = target if abs(value - target) < 0.2 else value
+        for name, bar in bars.items():
+            if bar:
+                bar.setValue(int(round(self._display[name])))
+
+    def _apply_bar_threshold(self, key: str, bar: QProgressBar, val_lbl: QLabel, pct: float) -> None:
         if not self.ctx:
             return
         t = self.ctx.theme.data
-        bg = str(t.get("surface", "#1A1A1A"))
-        fg = str(t.get("text_primary", "#FFFFFF"))
+        bg = str(t.get("surface", "transparent"))
+        accent = str(t.get("accent", "currentColor"))
+        style = (
+            f"QProgressBar {{ background-color: {bg}; border: none; border-radius: 4px; }}"
+            f"QProgressBar::chunk {{ background-color: {accent}; border-radius: 4px; }}"
+        )
+        if bar.property("themeStyle") != style:
+            bar.setStyleSheet(style)
+            bar.setProperty("themeStyle", style)
         f = val_lbl.font()
         f.setBold(pct >= 75.0)
         val_lbl.setFont(f)
-        if pct >= 90.0:
-            # Inverted monochrome bar highlight at >=90%
-            bar.setStyleSheet(
-                f"QProgressBar {{ background-color: {fg}; border: none; border-radius: 4px; }}"
-                f"QProgressBar::chunk {{ background-color: {bg}; border-radius: 4px; }}"
-            )
-        else:
-            bar.setStyleSheet(
-                f"QProgressBar {{ background-color: {bg}; border: none; border-radius: 4px; }}"
-                f"QProgressBar::chunk {{ background-color: {fg}; border-radius: 4px; }}"
-            )
+        high = pct > 90.0
+        if high and not self._last_high[key] and self._animations_enabled() and bool(
+            self.ctx.config.get("animation", "active_glow", default=False)
+        ):
+            effect = self._bar_effects.get(key)
+            if effect is None:
+                effect = QGraphicsOpacityEffect(bar)
+                bar.setGraphicsEffect(effect)
+                self._bar_effects[key] = effect
+            pulse = self._bar_pulses.get(key)
+            if pulse is None:
+                pulse = QPropertyAnimation(effect, b"opacity", bar)
+                pulse.setDuration(320)
+                pulse.setKeyValueAt(0.0, 1.0)
+                pulse.setKeyValueAt(0.45, 0.48)
+                pulse.setEndValue(1.0)
+                pulse.setEasingCurve(QEasingCurve.Type.InOutSine)
+                self._bar_pulses[key] = pulse
+            pulse.stop()
+            pulse.start()
+        elif not high and key in self._bar_effects:
+            self._bar_effects[key].setOpacity(1.0)
+        self._last_high[key] = high
 
     def _poll(self) -> None:
         if self._expanded is None:
@@ -230,43 +405,83 @@ class SystemStatsModule(IslandModule):
         cpu = psutil.cpu_percent(interval=None)
         mem = psutil.virtual_memory()
         disk = psutil.disk_usage("C:\\")
+        percentages = {"cpu": cpu, "ram": mem.percent, "disk": disk.percent}
+        bars = {"cpu": self._cpu_bar, "ram": self._ram_bar, "disk": self._disk_bar}
+        labels = {"cpu": self._cpu_val, "ram": self._ram_val, "disk": self._disk_val}
+        sparks = {"cpu": self._cpu_spark, "ram": self._ram_spark, "disk": self._disk_spark}
+        accent = str(self.ctx.theme.data.get("accent", "currentColor")) if self.ctx else "currentColor"
 
-        if self._cpu_bar and self._cpu_val:
-            self._cpu_bar.setValue(int(round(cpu)))
-            self._apply_bar_threshold(self._cpu_bar, self._cpu_val, cpu)
+        for name, pct in percentages.items():
+            self._targets[name] = max(0.0, min(100.0, float(pct)))
+            self._histories[name].append(self._targets[name])
+            bar = bars[name]
+            label = labels[name]
+            spark = sparks[name]
+            if bar and label:
+                self._apply_bar_threshold(name, bar, label, pct)
+            if spark:
+                spark.set_samples(list(self._histories[name]), accent)
+
+        if not self._animations_enabled():
+            self._display.update(self._targets)
+            for name, bar in bars.items():
+                if bar:
+                    bar.setValue(int(round(self._targets[name])))
+        elif not self._anim_timer.isActive():
+            self._last_anim_mono = time.monotonic()
+            self._anim_timer.start()
+
+        if self._cpu_val:
             self._cpu_val.setText(f"{cpu:.0f}%")
-
-        if self._ram_bar and self._ram_val:
-            self._ram_bar.setValue(int(round(mem.percent)))
-            self._apply_bar_threshold(self._ram_bar, self._ram_val, mem.percent)
+        if self._ram_val:
             used_gb = mem.used / (1024 ** 3)
-            tot_gb = mem.total / (1024 ** 3)
-            self._ram_val.setText(f"{used_gb:.1f}/{tot_gb:.0f} GB")
-
-        if self._disk_bar and self._disk_val:
-            self._disk_bar.setValue(int(round(disk.percent)))
-            self._apply_bar_threshold(self._disk_bar, self._disk_val, disk.percent)
+            total_gb = mem.total / (1024 ** 3)
+            self._ram_val.setText(f"{used_gb:.1f}/{total_gb:.0f} GB")
+        if self._disk_val:
             self._disk_val.setText(f"{disk.percent:.0f}% C:")
 
         now = time.monotonic()
         net = psutil.net_io_counters()
         dt = max(0.1, now - self._last_net_ts)
-        down_bps = (net.bytes_recv - self._last_net.bytes_recv) / dt
-        up_bps = (net.bytes_sent - self._last_net.bytes_sent) / dt
+        down_bps = max(0.0, (net.bytes_recv - self._last_net.bytes_recv) / dt)
+        up_bps = max(0.0, (net.bytes_sent - self._last_net.bytes_sent) / dt)
         self._last_net = net
         self._last_net_ts = now
-        if self._net_lbl:
-            self._net_lbl.setText(f"↓ {_fmt_bytes_rate(down_bps)}  ↑ {_fmt_bytes_rate(up_bps)}")
+        if self._net_down_lbl:
+            self._net_down_lbl.setText(f"{chr(0x2193)} {_fmt_bytes_rate(down_bps)}")
+        if self._net_up_lbl:
+            self._net_up_lbl.setText(f"{chr(0x2191)} {_fmt_bytes_rate(up_bps)}")
 
         bat = psutil.sensors_battery()
         if self._bat_lbl:
             if bat is None:
+                self._charging = False
                 self._bat_lbl.setText("AC Power (Desktop)")
+                if self._bat_icon:
+                    self._bat_icon.clear()
+                self._bat_lbl.setStyleSheet("")
             else:
-                mode_lbl = "Charging" if bat.power_plugged else "Battery"
+                self._charging = bool(bat.power_plugged)
+                mode = "Charging" if self._charging else "Battery"
                 eta = _fmt_eta(bat.secsleft)
-                eta_str = f" · {eta}" if eta and not bat.power_plugged else ""
-                self._bat_lbl.setText(f"{mode_lbl} · {bat.percent:.0f}%{eta_str}")
+                eta_suffix = f" {chr(0x00B7)} {eta}" if eta and not self._charging else ""
+                self._bat_lbl.setText(f"{mode} {chr(0x00B7)} {bat.percent:.0f}%{eta_suffix}")
+                if self._bat_icon:
+                    color = str(self.ctx.theme.data.get("accent", "currentColor")) if self.ctx else "currentColor"
+                    self._bat_icon.setPixmap(make_pixmap("bolt", color, 14) if self._charging else QPixmap())
+                if bat.percent < 15.0 and self.ctx:
+                    danger = str(self.ctx.theme.data.get("danger", self.ctx.theme.data.get("accent", "currentColor")))
+                    self._bat_lbl.setStyleSheet(f"color: {danger};")
+                else:
+                    self._bat_lbl.setStyleSheet("")
+            if self._charge_animation:
+                should_charge_animate = self._charging and self._island_state == "expanded" and self._animations_enabled()
+                if should_charge_animate and self._charge_animation.state() != QPropertyAnimation.State.Running:
+                    self._charge_animation.start()
+                elif not should_charge_animate:
+                    self._charge_animation.stop()
+                    if self._charge_effect:
+                        self._charge_effect.setOpacity(1.0)
 
         if self.settings().get("show_temperature", True) and self._temp_lbl:
             temp_txt = self._read_lhm_temp()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+from functools import lru_cache
 import os
 from pathlib import Path
 import sys
@@ -29,6 +30,22 @@ SWP_NOACTIVATE = 0x0010
 SWP_FRAMECHANGED = 0x0020
 
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
+
+
+@lru_cache(maxsize=1)
+def system_reduced_motion() -> bool:
+    """Return whether Windows has client-area animation turned off."""
+    if sys.platform != "win32":
+        return False
+    try:
+        fn = user32.SystemParametersInfoW
+        fn.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
+        fn.restype = wintypes.BOOL
+        enabled = ctypes.c_int()
+        ok = fn(0x1042, 0, ctypes.byref(enabled), 0)
+        return bool(ok and not enabled.value)
+    except Exception:
+        return False
 
 
 def get_app_dir() -> Path:
@@ -122,14 +139,6 @@ def apply_tool_window_style(hwnd: int, no_activate: bool = False) -> None:
         )
     except Exception:
         log.debug("Failed to apply WS_EX_TOOLWINDOW to hwnd=%s", hwnd, exc_info=True)
-
-
-def get_cursor_pos() -> tuple[int, int]:
-    """Return global cursor position in physical screen coordinates."""
-    pt = wintypes.POINT()
-    if user32.GetCursorPos(ctypes.byref(pt)):
-        return int(pt.x), int(pt.y)
-    return 0, 0
 
 
 # QUNS_* constants from shellapi.h

@@ -1,6 +1,6 @@
 # Edge Island
 
-A lightweight, monochrome Dynamic Island and screen-edge blade for Windows 11 (and Windows 10) built with Python 3.12, PySide6, WinRT / signed PowerShell SMTC fallback, and native Win32 APIs.
+A lightweight Dynamic Island and screen-edge blade for Windows 11 (and Windows 10) built with Python 3.12, PySide6, WinRT / signed PowerShell SMTC fallback, and native Win32 APIs.
 
 ## Quick Start
 
@@ -19,9 +19,9 @@ A lightweight, monochrome Dynamic Island and screen-edge blade for Windows 11 (a
   - Hover reveals with true damped spring physics (`Smooth`, `Snappy` 340/28, `Bouncy`, speed multiplier `0.5–2.0`, Windows 11 EcoQoS throttling disabled only while animating).
   - Supports `primary`, `follow_mouse`, or indexed monitor; `top` / `bottom` / `left` / `right` dock sides; `pill`, `notch`, or `rounded-rect` shapes; scale `0.80–1.30`; and `X/Y` offsets.
 - **Scroll & Page Navigation**:
-  - Mouse wheel or horizontal trackpad swipe switches pages with horizontal slide transitions, `120`-unit accumulation, `220 ms` cooldown, configurable `scroll_invert` / `scroll_wrap`, clickable bottom pagination dots + `700 ms` page name badge, and `180 ms` boundary scroll chaining over lists.
-- **Flat Monochrome Surface & Themes**:
-  - Zero borders, outlines, glow, or drop shadows on the island shell and module pages. Includes **Mono Black** (`default`) and **Mono White** (`mono_white`) with theme live-reload.
+  - Mouse wheel steps and touchpad swipes use spring-smoothed page motion with configurable snap strength, page transitions, reduced-motion behavior, `scroll_invert` / `scroll_wrap`, clickable bottom pagination dots + `700 ms` page name badge, and `180 ms` boundary scroll chaining over lists.
+- **Themes & Appearance**:
+  - **Matte Crimson** (`default`), **Mono Black** (`mono_black`), and **Mono White** (`mono_white`) with live theme reload, editable palette, optional 1 px shell hairline, and accent glow on live states.
 - **Built-in Modules (Default Page Order)**:
   - `media`: SMTC chain (`winrt` -> `winsdk` -> signed hidden `powershell.exe` WindowsRuntime `AsTask` JSON-lines helper -> Win32 media keys with one-time notice).
   - `sticky_notes`: Local atomic storage in `%LOCALAPPDATA%\EdgeIsland\notes.json` (`.bak` + corrupt recovery), Text & Checklist modes, NFKD diacritic-insensitive search, monochrome or classic palettes, `Ctrl+Alt+N` quick note, `Ctrl+Shift+V` paste-as-note, pop-out floating sticky windows (hide in fullscreen), single-timer reminders (Snooze/Done + tray alert), Markdown export, JSON backup/restore.
@@ -38,15 +38,17 @@ A lightweight, monochrome Dynamic Island and screen-edge blade for Windows 11 (a
 
 All runtime state (`logs\`, `notes.json`, `file_tray.json`, optional `clipboard_history.json`, `lyrics_cache\`, `weather.json`) is stored in `%LOCALAPPDATA%\EdgeIsland\` for both source and frozen runs. `config.json` and `themes\` stay alongside the app.
 
-## Benchmarks (Windows 11, Python 3.12, 125% DPI)
+## Benchmarks
 
-Measured via `psutil` / process working-set sampling on active Edge Island process:
+Recorded process measurements for Edge Island; collection details and dates follow:
 
 | State | CPU (%) | Private RAM (MB) | Working Set RSS (MB) |
 | --- | --- | --- | --- |
-| Line-only idle | `0.00%` | `44.0 MB` | `85.3 MB` |
+| Source startup (no media session) | `0.006%` | `44.1 MB` | `85.9 MB` |
 | Expanded view | `0.80%` | `51.5 MB` | `108.5 MB` |
 | Music playing (compact + tick) | `1.60%` | `51.3 MB` | `107.8 MB` |
+
+The source row is a 60-second process sample from 2026-12-05. CPU is the process CPU-time delta divided by elapsed time and logical processor count; RAM columns are mean private bytes and working-set RSS. The expanded-view and music-playing rows above are earlier measurements and were not re-sampled in this session.
 
 ## Tests & Building
 

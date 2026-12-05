@@ -6,7 +6,7 @@ import threading
 from typing import Any, Optional
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from edge_island.core.logger import get_logger
@@ -21,7 +21,7 @@ class _BarsCanvas(QWidget):
     def __init__(self, bar_count: int = 16, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._levels: list[float] = [0.08] * bar_count
-        self._color = QColor("#5B8CFF")
+        self._color = self.palette().color(QPalette.ColorRole.Highlight)
         self.setMinimumHeight(24)
 
     def set_color(self, color: QColor) -> None:
@@ -94,6 +94,7 @@ class VisualizerModule(IslandModule):
         ctx.event_bus.subscribe("island_state_changed", self._on_state_changed)
         ctx.event_bus.subscribe("island_paused", self._on_paused)
         ctx.event_bus.subscribe("theme_reloaded", self._on_theme_reloaded)
+        self._on_theme_reloaded("theme_reloaded", ctx.theme.data)
 
     def stop(self) -> None:
         self._stop_capture()
@@ -108,6 +109,8 @@ class VisualizerModule(IslandModule):
         if self._compact_canvas is None:
             self._compact_canvas = _BarsCanvas(self._bar_count)
             self._compact_canvas.setFixedHeight(22)
+            if self.ctx:
+                self._compact_canvas.set_color(self.ctx.theme.color("accent"))
         return self._compact_canvas
 
     def expanded_view(self) -> Optional[QWidget]:
@@ -130,6 +133,8 @@ class VisualizerModule(IslandModule):
 
             self._exp_canvas = _BarsCanvas(self._bar_count)
             self._exp_canvas.setMinimumHeight(90)
+            if self.ctx:
+                self._exp_canvas.set_color(self.ctx.theme.color("accent"))
             lay.addWidget(self._exp_canvas, 1)
             self._expanded = w
         return self._expanded
@@ -151,7 +156,7 @@ class VisualizerModule(IslandModule):
         self._sync_capture()
 
     def _on_theme_reloaded(self, _event: str, _data: Any) -> None:
-        color = self.ctx.theme.color("text_primary") if self.ctx else QColor("#FFFFFF")
+        color = self.ctx.theme.color("accent") if self.ctx else QColor()
         if self._compact_canvas:
             self._compact_canvas.set_color(color)
         if self._exp_canvas:
@@ -258,3 +263,5 @@ class VisualizerModule(IslandModule):
             self._compact_canvas.set_levels(self._levels)
         if self._exp_canvas and self._exp_canvas.isVisible():
             self._exp_canvas.set_levels(self._levels)
+        if self.ctx and self._is_playing and self._visible:
+            self.ctx.event_bus.emit("visualizer_levels", self._levels[:5])

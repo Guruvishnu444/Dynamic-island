@@ -14,7 +14,6 @@ SPRING_PRESETS: dict[str, tuple[float, float]] = {
     "Snappy": (340.0, 28.0),
     "Bouncy": (420.0, 20.0),
 }
-VALID_ANIMATION_PRESETS = ("Smooth", "Snappy", "Bouncy")
 
 
 class IslandAnimator(QObject):
@@ -30,7 +29,6 @@ class IslandAnimator(QObject):
         self._timer.setInterval(16)
         self._timer.timeout.connect(self._step)
 
-        self._preset = "Snappy"
         self._stiffness = 340.0
         self._damping = 28.0
         self._speed = 1.0
@@ -60,7 +58,6 @@ class IslandAnimator(QObject):
         damping: Optional[float] = None,
     ) -> None:
         if preset in SPRING_PRESETS:
-            self._preset = preset
             k, c = SPRING_PRESETS[preset]
         else:
             k, c = SPRING_PRESETS["Snappy"]
@@ -73,19 +70,6 @@ class IslandAnimator(QObject):
         self._stiffness = max(60.0, min(900.0, k))
         self._damping = max(6.0, min(80.0, c))
         self._speed = max(0.5, min(2.0, float(speed)))
-
-    def configure(
-        self,
-        preset_or_dur: object = "Snappy",
-        speed_or_easing: object = 1.0,
-        stiffness: Optional[float] = None,
-        damping: Optional[float] = None,
-    ) -> None:
-        if isinstance(preset_or_dur, str):
-            spd = float(speed_or_easing) if isinstance(speed_or_easing, (int, float)) else 1.0
-            self.configure_spring(preset=preset_or_dur, speed=spd, stiffness=stiffness, damping=damping)
-        else:
-            self.configure_spring()
 
     def _set_throttling(self, disable_eco: bool) -> None:
         if disable_eco != self._throttling_disabled:

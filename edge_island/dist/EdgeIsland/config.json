@@ -41,7 +41,7 @@
     "scroll_invert": false,
     "scroll_wrap": true,
     "remember_last_page": true,
-    "last_page_id": "sticky_notes",
+    "last_page_id": "media",
     "auto_hide_fullscreen": true,
     "auto_hide_mode": "hide",
     "auto_hide_rules": {}

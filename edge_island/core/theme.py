@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+import re
 from typing import Any
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer
@@ -16,18 +17,19 @@ from edge_island.core.logger import get_logger
 log = get_logger("theme")
 
 DEFAULT_THEME: dict[str, Any] = {
-    "name": "Mono Black",
-    "background": "#000000",
-    "background_alt": "#0D0D0D",
-    "surface": "#1A1A1A",
-    "border": "#2E2E2E",
+    "name": "Matte Crimson",
+    "background": "#0A0A0A",
+    "background_alt": "#161616",
+    "surface": "#1C1C1C",
+    "border": "#222222",
     "text_primary": "#FFFFFF",
-    "text_secondary": "#9A9A9A",
-    "accent": "#FFFFFF",
-    "accent_alt": "#D4D4D4",
-    "success": "#FFFFFF",
-    "warning": "#CCCCCC",
-    "danger": "#FFFFFF",
+    "text_secondary": "#8E8E93",
+    "accent": "#FF2A4B",
+    "accent_glow": "rgba(255, 42, 75, 0.25)",
+    "accent_alt": "#FF647B",
+    "success": "#22C55E",
+    "warning": "#FF9F0A",
+    "danger": "#FF2A4B",
     "opacity": 0.96,
     "font_family": "Segoe UI Variable, Segoe UI, sans-serif",
     "font_size_sm": 11,
@@ -36,9 +38,28 @@ DEFAULT_THEME: dict[str, Any] = {
 }
 
 
+_RGBA_RE = re.compile(
+    r"^rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(0(?:\.\d+)?|1(?:\.0+)?)\s*\)$",
+    re.IGNORECASE,
+)
+
+
 def qcolor_from_hex(value: str, alpha: float | None = None) -> QColor:
-    """Parse a hex or #AARRGGBB color string into QColor with optional alpha override."""
-    color = QColor(value)
+    """Parse #RRGGBB, #RRGGBBAA, or rgba(r,g,b,a) into QColor."""
+    text = str(value or "").strip()
+    rgba_match = _RGBA_RE.fullmatch(text)
+    if rgba_match:
+        red, green, blue = (int(rgba_match.group(i)) for i in range(1, 4))
+        opacity = float(rgba_match.group(4))
+        if max(red, green, blue) <= 255:
+            color = QColor(red, green, blue, round(opacity * 255))
+        else:
+            color = QColor()
+    elif re.fullmatch(r"#[0-9a-fA-F]{8}", text):
+        color = QColor(f"#{text[1:7]}")
+        color.setAlpha(int(text[7:9], 16))
+    else:
+        color = QColor(text)
     if not color.isValid():
         color = QColor("#0E1015")
     if alpha is not None:
@@ -55,9 +76,25 @@ def relative_luminance(hex_color: str) -> float:
     return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
 
 
+def contrast_ratio(foreground: str, background: str) -> float:
+    """Return the WCAG contrast ratio for two theme color strings."""
+    first = relative_luminance(foreground)
+    second = relative_luminance(background)
+    lighter, darker = max(first, second), min(first, second)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
 def contrast_text_for(bg_hex: str) -> str:
-    """Pick high-contrast foreground text (#0B0F17 or #FFFFFF) for a given background."""
-    return "#0B0F17" if relative_luminance(bg_hex) > 0.36 else "#FFFFFF"
+    """Pick whichever of black or white has stronger contrast on a background."""
+    return "#000000" if contrast_ratio("#000000", bg_hex) >= contrast_ratio("#FFFFFF", bg_hex) else "#FFFFFF"
+
+
+def qt_css_color(value: str) -> str:
+    """Format a theme color with alpha for Qt stylesheets."""
+    color = qcolor_from_hex(value)
+    if color.alpha() == 255:
+        return color.name().upper()
+    return f"rgba({color.red()}, {color.green()}, {color.blue()}, {color.alphaF():.3f})"
 
 
 class ThemeManager(QObject):
@@ -93,6 +130,18 @@ class ThemeManager(QObject):
         if not self.themes_dir.exists():
             return ["default"]
         return sorted(p.stem for p in self.themes_dir.glob("*.json"))
+
+    def theme_label(self, name: str) -> str:
+        """Return the display name for a theme ID, falling back to its filename."""
+        path = self.themes_dir / f"{name}.json"
+        try:
+            parsed = json.loads(path.read_text(encoding="utf-8"))
+            label = parsed.get("name") if isinstance(parsed, dict) else None
+            if isinstance(label, str) and label.strip():
+                return label.strip()
+        except Exception:
+            pass
+        return name.replace("_", " ").title()
 
     def load_theme(self, name: str, emit: bool = True) -> bool:
         """Load a named theme from themes/<name>.json."""
@@ -156,8 +205,13 @@ class ThemeManager(QObject):
     def build_widget_stylesheet(self) -> str:
         """Generate base Qt stylesheet for expanded module widgets."""
         d = self.data
+        accent_css = qt_css_color(str(d["accent"]))
         accent_fg = contrast_text_for(str(d["accent"]))
+        accent_alt_css = qt_css_color(str(d["accent_alt"]))
         accent_alt_fg = contrast_text_for(str(d["accent_alt"]))
+        selection = qcolor_from_hex(str(d["accent"]))
+        selection.setAlphaF(0.35)
+        selection_css = f"rgba({selection.red()}, {selection.green()}, {selection.blue()}, {selection.alphaF():.3f})"
         is_light = self.is_light()
         disabled_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.05)"
         hover_row = "rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.07)"
@@ -190,18 +244,18 @@ class ThemeManager(QObject):
             outline: none;
         }}
         QPushButton:hover {{
-            background-color: {d['accent']};
+            background-color: {accent_css};
             color: {accent_fg};
         }}
         QPushButton:pressed {{
-            background-color: {d['accent_alt']};
+            background-color: {accent_alt_css};
             color: {accent_alt_fg};
         }}
         QPushButton:focus-visible {{
             background-color: {d['background_alt']};
         }}
         QPushButton:checked {{
-            background-color: {d['accent']};
+            background-color: {accent_css};
             color: {accent_fg};
         }}
         QPushButton:disabled {{
@@ -229,7 +283,7 @@ class ThemeManager(QObject):
             text-align: center;
         }}
         QProgressBar::chunk {{
-            background-color: {d['accent']};
+            background-color: {accent_css};
             border-radius: 4px;
         }}
         QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
@@ -255,7 +309,7 @@ class ThemeManager(QObject):
             color: {d['text_primary']};
             border: none;
             border-radius: 8px;
-            selection-background-color: {d['accent']};
+            selection-background-color: {selection_css};
             selection-color: {accent_fg};
             padding: 4px;
             outline: none;
@@ -298,7 +352,7 @@ class ThemeManager(QObject):
             border-radius: 3px;
         }}
         QSlider::sub-page:horizontal {{
-            background: {d['accent']};
+            background: {accent_css};
             border-radius: 3px;
         }}
         QSlider::handle:horizontal {{
@@ -310,7 +364,7 @@ class ThemeManager(QObject):
             border-radius: 7px;
         }}
         QSlider::handle:horizontal:hover {{
-            background: {d['accent']};
+            background: {accent_css};
         }}
         """
 

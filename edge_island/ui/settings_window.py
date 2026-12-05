@@ -119,13 +119,15 @@ class SettingsWindow(QWidget):
         root.addWidget(header_bar)
 
         # Live preview banner
-        self._preview = PillPreviewWidget(self)
+        self._preview = PillPreviewWidget(self._theme.data, self)
         root.addWidget(self._preview)
 
         # Tabs
         self._tabs = QTabWidget(self)
         self._tabs.addTab(self._wrap_scroll(self._build_general_tab()), "General & Shell")
+        self._tabs.addTab(self._wrap_scroll(self._build_scroll_pages_tab()), "Scroll/Pages")
         self._tabs.addTab(self._wrap_scroll(self._build_appearance_tab()), "Appearance & Motion")
+        self._tabs.addTab(self._wrap_scroll(self._build_media_stats_tab()), "Media & Stats")
         self._tabs.addTab(self._wrap_scroll(self._build_modules_tab()), "Modules & Features")
         self._tabs.addTab(self._wrap_scroll(self._build_hotkeys_tab()), "Hotkeys & Status")
         root.addWidget(self._tabs, 1)
@@ -163,6 +165,7 @@ class SettingsWindow(QWidget):
 
         self._bus.subscribe("theme_reloaded", self._on_theme_reloaded)
         self._bus.subscribe("hotkey_statuses_updated", self._on_hotkey_statuses_updated)
+        self._bus.subscribe("media_updated", self._refresh_diagnostics)
         self._apply_theme_styles()
         self._load_from_config()
 
@@ -281,7 +284,7 @@ class SettingsWindow(QWidget):
         theme_row = QHBoxLayout()
         theme_row.setSpacing(8)
         self._theme_box = QComboBox()
-        self._theme_box.currentTextChanged.connect(self._on_theme_selected)
+        self._theme_box.currentIndexChanged.connect(self._on_theme_index_changed)
         imp_btn = QPushButton("Import...")
         imp_btn.clicked.connect(self._import_theme)
         exp_btn = QPushButton("Export...")
@@ -291,11 +294,35 @@ class SettingsWindow(QWidget):
         theme_row.addWidget(exp_btn)
         theme_form.addRow("Active Theme:", theme_row)
 
-        self._bg_swatch = ColorSwatchButton(tooltip="Primary island surface color")
-        self._border_swatch = ColorSwatchButton(tooltip="Settings window control border color")
-        self._accent_swatch = ColorSwatchButton(tooltip="Accent color")
-        self._text_swatch = ColorSwatchButton(tooltip="Primary foreground text color")
-        for sw in (self._bg_swatch, self._border_swatch, self._accent_swatch, self._text_swatch):
+        theme_tokens = self._theme.data
+        swatch_border = str(theme_tokens["border"])
+        swatch_focus = str(theme_tokens["accent"])
+        self._bg_swatch = ColorSwatchButton(
+            str(theme_tokens["background"]), swatch_border, swatch_focus,
+            tooltip="Primary island surface color",
+        )
+        self._border_swatch = ColorSwatchButton(
+            str(theme_tokens["border"]), swatch_border, swatch_focus,
+            tooltip="Settings window control border color",
+        )
+        self._accent_swatch = ColorSwatchButton(
+            str(theme_tokens["accent"]), swatch_border, swatch_focus,
+            tooltip="Accent color",
+        )
+        self._accent_glow_swatch = ColorSwatchButton(
+            str(theme_tokens["accent_glow"]), swatch_border, swatch_focus,
+            tooltip="Accent glow color and opacity",
+            allow_alpha=True,
+        )
+        self._text_swatch = ColorSwatchButton(
+            str(theme_tokens["text_primary"]), swatch_border, swatch_focus,
+            tooltip="Primary foreground text color",
+        )
+        self._border_enabled_chk = QCheckBox("Draw a 1 px island hairline")
+        self._active_glow_chk = QCheckBox("Pulse glow on live states")
+        self._border_enabled_chk.toggled.connect(lambda _on: self._update_preview())
+        self._active_glow_chk.toggled.connect(lambda _on: self._update_preview())
+        for sw in (self._bg_swatch, self._border_swatch, self._accent_swatch, self._accent_glow_swatch, self._text_swatch):
             sw.color_changed.connect(lambda _c: self._update_preview())
 
         palette_grid = QWidget()
@@ -311,6 +338,10 @@ class SettingsWindow(QWidget):
         pgrid.addWidget(self._accent_swatch, 1, 1)
         pgrid.addWidget(QLabel("Text"), 1, 2)
         pgrid.addWidget(self._text_swatch, 1, 3)
+        pgrid.addWidget(QLabel("Accent Glow"), 2, 0)
+        pgrid.addWidget(self._accent_glow_swatch, 2, 1)
+        pgrid.addWidget(self._border_enabled_chk, 2, 2, 1, 2)
+        pgrid.addWidget(self._active_glow_chk, 3, 2, 1, 2)
         pgrid.setColumnStretch(4, 1)
         theme_form.addRow("Colors:", palette_grid)
         layout.addWidget(theme_box)
@@ -388,6 +419,81 @@ class SettingsWindow(QWidget):
         anim_form.addRow("Speed Multiplier:", self._speed_spin)
         anim_form.addRow("Stiffness / Damping:", self._pair(self._stiff_spin, self._damp_spin))
         layout.addWidget(anim_box)
+
+        layout.addStretch(1)
+        return w
+
+    def _build_scroll_pages_tab(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(2, 4, 6, 8)
+        layout.setSpacing(12)
+
+        page_box = QGroupBox("Page Transitions", w)
+        page_form = self._configured_form(page_box)
+        self._page_transition_box = QComboBox()
+        for label, value in (
+            ("Slide + Fade", "slide_fade"),
+            ("Slide", "slide"),
+            ("Fade", "fade"),
+            ("None", "none"),
+        ):
+            self._page_transition_box.addItem(label, value)
+        self._scroll_smoothing_spin = QDoubleSpinBox()
+        self._scroll_smoothing_spin.setRange(0.0, 1.0)
+        self._scroll_smoothing_spin.setSingleStep(0.05)
+        self._scroll_smoothing_spin.setDecimals(2)
+        self._snap_strength_spin = QDoubleSpinBox()
+        self._snap_strength_spin.setRange(0.0, 1.0)
+        self._snap_strength_spin.setSingleStep(0.05)
+        self._snap_strength_spin.setDecimals(2)
+        self._reduce_motion_box = QComboBox()
+        self._reduce_motion_box.addItems(["auto", "on", "off"])
+        page_form.addRow("Transition:", self._page_transition_box)
+        page_form.addRow("Scroll smoothing:", self._scroll_smoothing_spin)
+        page_form.addRow("Snap strength:", self._snap_strength_spin)
+        page_form.addRow("Reduce motion:", self._reduce_motion_box)
+        layout.addWidget(page_box)
+
+        debug_box = QGroupBox("Diagnostics", w)
+        debug_form = self._configured_form(debug_box)
+        self._page_input_debug_chk = QCheckBox("Log wheel/touchpad event deltas")
+        self._frame_stats_chk = QCheckBox("Log p50, p95, and max transition frame time")
+        debug_form.addRow("", self._page_input_debug_chk)
+        debug_form.addRow("", self._frame_stats_chk)
+        layout.addWidget(debug_box)
+        layout.addStretch(1)
+        return w
+
+    def _build_media_stats_tab(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(2, 4, 6, 8)
+        layout.setSpacing(12)
+
+        media_box = QGroupBox("Now Playing", w)
+        media_form = self._configured_form(media_box)
+        self._media_animations_chk = QCheckBox("Animate playback controls")
+        self._media_equalizer_chk = QCheckBox("Show equalizer bars")
+        self._media_art_style_box = QComboBox()
+        self._media_art_style_box.addItem("Square", "square")
+        self._media_art_style_box.addItem("Vinyl", "vinyl")
+        media_form.addRow("Animations:", self._media_animations_chk)
+        media_form.addRow("Equalizer:", self._media_equalizer_chk)
+        media_form.addRow("Artwork style:", self._media_art_style_box)
+        online_note = QLabel(
+            "Online artwork is unavailable until a cover-art provider approves this use.", w
+        )
+        online_note.setObjectName("SectionDesc")
+        online_note.setWordWrap(True)
+        media_form.addRow("Online artwork:", online_note)
+        layout.addWidget(media_box)
+
+        stats_box = QGroupBox("System Info", w)
+        stats_form = self._configured_form(stats_box)
+        self._stats_sparklines_chk = QCheckBox("Show 60-second CPU, RAM, and Disk sparklines")
+        stats_form.addRow("Sparklines:", self._stats_sparklines_chk)
+        layout.addWidget(stats_box)
 
         layout.addStretch(1)
         return w
@@ -512,6 +618,10 @@ class SettingsWindow(QWidget):
         ab_form = self._configured_form(about_box)
         self._media_backend_lbl = QLabel("Unknown")
         self._media_backend_lbl.setWordWrap(True)
+        self._media_art_lbl = QLabel("artwork=placeholder; thumbnail=none")
+        self._media_art_lbl.setWordWrap(True)
+        self._copy_diagnostics_btn = QPushButton("Copy Diagnostics")
+        self._copy_diagnostics_btn.clicked.connect(self._copy_diagnostics)
         self._notif_backend_lbl = QLabel("Disabled")
         self._notif_backend_lbl.setWordWrap(True)
         self._vis_backend_lbl = QLabel("Disabled")
@@ -521,6 +631,8 @@ class SettingsWindow(QWidget):
         self._data_dir_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         ab_form.addRow("Media SMTC:", self._media_backend_lbl)
+        ab_form.addRow("Current Artwork:", self._media_art_lbl)
+        ab_form.addRow("", self._copy_diagnostics_btn)
         ab_form.addRow("Notifications:", self._notif_backend_lbl)
         ab_form.addRow("Visualizer:", self._vis_backend_lbl)
         ab_form.addRow("Data Folder:", self._data_dir_lbl)
@@ -533,11 +645,14 @@ class SettingsWindow(QWidget):
         super().showEvent(event)
         self._refresh_diagnostics()
 
-    def _refresh_diagnostics(self) -> None:
+    def _refresh_diagnostics(self, *_args: Any) -> None:
         if self._loader:
             inst = self._loader.instances
             m = inst.get("media")
             self._media_backend_lbl.setText(m.status_reason() if m and hasattr(m, "status_reason") else "Inactive")
+            self._media_art_lbl.setText(
+                m.diagnostics_summary() if m and hasattr(m, "diagnostics_summary") else "artwork=placeholder; thumbnail=none"
+            )
             n = inst.get("notifications")
             self._notif_backend_lbl.setText(
                 n.status_reason() if n and hasattr(n, "status_reason") else "Disabled (opt-in off)"
@@ -548,6 +663,12 @@ class SettingsWindow(QWidget):
             )
         if self._hotkeys:
             self._on_hotkey_statuses_updated("hotkey_statuses_updated", self._hotkeys.statuses)
+
+    def _copy_diagnostics(self) -> None:
+        media = self._loader.instances.get("media") if self._loader else None
+        artwork = media.diagnostics_summary() if media and hasattr(media, "diagnostics_summary") else "artwork=placeholder; thumbnail=none"
+        QApplication.clipboard().setText(f"Edge Island diagnostics\n{artwork}")
+        self._show_status("Diagnostics copied")
 
     def _on_hotkey_statuses_updated(self, _event: str, statuses: Any) -> None:
         if not isinstance(statuses, dict):
@@ -609,15 +730,31 @@ class SettingsWindow(QWidget):
         self.setStyleSheet(self._theme.build_settings_stylesheet())
         t = self._theme.data
         self._theme_badge.setText(f"Theme: {t.get('name', self._theme.current_name)}")
-        border_hex = str(t.get("border", "#2E2E2E"))
-        accent_hex = str(t.get("accent", "#FFFFFF"))
-        for sw in (self._bg_swatch, self._border_swatch, self._accent_swatch, self._text_swatch):
+        border_hex = str(t["border"])
+        accent_hex = str(t["accent"])
+        for sw in (self._bg_swatch, self._border_swatch, self._accent_swatch, self._accent_glow_swatch, self._text_swatch):
             sw.set_chrome_colors(border_hex, accent_hex)
 
     def _on_theme_reloaded(self, _event: str, _data: Any) -> None:
         self._apply_theme_styles()
         self._load_theme_swatches()
         self._update_preview()
+
+    def _populate_theme_picker(self, selected_id: str) -> None:
+        self._theme_box.blockSignals(True)
+        self._theme_box.clear()
+        for theme_id in self._theme.available_themes():
+            self._theme_box.addItem(self._theme.theme_label(theme_id), theme_id)
+        index = self._theme_box.findData(selected_id)
+        self._theme_box.setCurrentIndex(index if index >= 0 else self._theme_box.findData("default"))
+        self._theme_box.blockSignals(False)
+
+    def _on_theme_index_changed(self, index: int) -> None:
+        if self._loading or index < 0:
+            return
+        theme_id = self._theme_box.itemData(index)
+        if theme_id:
+            self._on_theme_selected(str(theme_id))
 
     def _load_from_config(self) -> None:
         self._loading = True
@@ -644,11 +781,7 @@ class SettingsWindow(QWidget):
             self._dnd_chk.setChecked(bool(ind.get("dnd_pill", True)))
             self._lock_keys_chk.setChecked(bool(ind.get("lock_keys_pill", False)))
 
-            self._theme_box.blockSignals(True)
-            self._theme_box.clear()
-            self._theme_box.addItems(self._theme.available_themes())
-            self._theme_box.setCurrentText(str(gen.get("theme", "default")))
-            self._theme_box.blockSignals(False)
+            self._populate_theme_picker(str(gen.get("theme", "default")))
             self._load_theme_swatches()
 
             el = cfg.get("edge_line", {})
@@ -665,6 +798,7 @@ class SettingsWindow(QWidget):
             self._scale_spin.setValue(float(app_cfg.get("scale", 1.0)))
             self._off_x_spin.setValue(int(app_cfg.get("offset_x", 0)))
             self._off_y_spin.setValue(int(app_cfg.get("offset_y", 0)))
+            self._border_enabled_chk.setChecked(bool(app_cfg.get("border", False)))
 
             sz = cfg["sizes"]
             self._idle_w.setValue(int(sz.get("idle_width", 164)))
@@ -680,10 +814,28 @@ class SettingsWindow(QWidget):
             self._speed_spin.setValue(float(an.get("speed", 1.0)))
             self._stiff_spin.setValue(int(round(float(an.get("stiffness", 340)))))
             self._damp_spin.setValue(int(round(float(an.get("damping", 28)))))
+            self._active_glow_chk.setChecked(bool(an.get("active_glow", False)))
+
+            scroll_idx = self._page_transition_box.findData(an.get("page_transition", "slide_fade"))
+            self._page_transition_box.setCurrentIndex(scroll_idx if scroll_idx >= 0 else 0)
+            self._scroll_smoothing_spin.setValue(float(beh.get("scroll_smoothing", 0.55)))
+            self._snap_strength_spin.setValue(float(beh.get("snap_strength", 0.5)))
+            self._reduce_motion_box.setCurrentText(str(an.get("reduce_motion", "auto")))
+            debug = cfg.get("debug", {})
+            self._page_input_debug_chk.setChecked(bool(debug.get("page_input", False)))
+            self._frame_stats_chk.setChecked(bool(debug.get("frame_stats", False)))
 
             self._populate_modules_list()
 
             ms = cfg.get("module_settings", {})
+            media_cfg = ms.get("media", {})
+            self._media_animations_chk.setChecked(bool(media_cfg.get("animations", True)))
+            self._media_equalizer_chk.setChecked(bool(media_cfg.get("equalizer", True)))
+            art_style_idx = self._media_art_style_box.findData(media_cfg.get("art_style", "square"))
+            self._media_art_style_box.setCurrentIndex(art_style_idx if art_style_idx >= 0 else 0)
+            self._stats_sparklines_chk.setChecked(
+                bool(ms.get("system_stats", {}).get("sparklines", False))
+            )
             self._mascot_chk.setChecked(bool(ms.get("mascot", {}).get("enabled", False)))
             self._notes_palette_box.setCurrentText(str(ms.get("sticky_notes", {}).get("palette", "monochrome")))
             self._cb_persist_chk.setChecked(bool(ms.get("clipboard", {}).get("persist_history", False)))
@@ -706,10 +858,11 @@ class SettingsWindow(QWidget):
 
     def _load_theme_swatches(self) -> None:
         t = self._theme.data
-        self._bg_swatch.set_hex_color(str(t.get("background", "#000000")))
-        self._border_swatch.set_hex_color(str(t.get("border", "#2E2E2E")))
-        self._accent_swatch.set_hex_color(str(t.get("accent", "#FFFFFF")))
-        self._text_swatch.set_hex_color(str(t.get("text_primary", "#FFFFFF")))
+        self._bg_swatch.set_hex_color(str(t["background"]))
+        self._border_swatch.set_hex_color(str(t["border"]))
+        self._accent_swatch.set_hex_color(str(t["accent"]))
+        self._accent_glow_swatch.set_hex_color(str(t["accent_glow"]))
+        self._text_swatch.set_hex_color(str(t["text_primary"]))
 
     def _populate_modules_list(self) -> None:
         self._mod_list.clear()
@@ -772,6 +925,8 @@ class SettingsWindow(QWidget):
         if self._loading or not name:
             return
         self._theme.load_theme(name, emit=True)
+        self._border_enabled_chk.setChecked(name == "default")
+        self._active_glow_chk.setChecked(name == "default")
         self._apply_theme_styles()
         self._load_theme_swatches()
         self._update_preview()
@@ -785,7 +940,13 @@ class SettingsWindow(QWidget):
             self._text_swatch.hex_color,
             self._radius_spin.value(),
             self._shape_box.currentText() == "notch",
-            text_muted=str(t.get("text_secondary", self._text_swatch.hex_color)),
+            accent_glow=self._accent_glow_swatch.hex_color,
+            text_muted=str(t["text_secondary"]),
+            border_enabled=self._border_enabled_chk.isChecked(),
+            glow_enabled=self._active_glow_chk.isChecked(),
+            frame_top=str(t["background_alt"]),
+            frame_bottom=str(t["surface"]),
+            frame_border=str(t["border"]),
         )
 
     def _import_theme(self) -> None:
@@ -794,11 +955,7 @@ class SettingsWindow(QWidget):
             return
         try:
             new_name = self._theme.import_theme(Path(path))
-            self._theme_box.blockSignals(True)
-            self._theme_box.clear()
-            self._theme_box.addItems(self._theme.available_themes())
-            self._theme_box.setCurrentText(new_name)
-            self._theme_box.blockSignals(False)
+            self._populate_theme_picker(new_name)
             self._on_theme_selected(new_name)
             self._show_status(f"Imported theme '{new_name}'")
         except Exception as exc:
@@ -825,7 +982,7 @@ class SettingsWindow(QWidget):
         mon_data = self._monitor_box.currentData()
         cfg["general"]["monitor"] = mon_data if mon_data is not None else "primary"
         cfg["general"]["dock_side"] = self._dock_box.currentText()
-        cfg["general"]["theme"] = self._theme_box.currentText() or "default"
+        cfg["general"]["theme"] = str(self._theme_box.currentData() or "default")
 
         auto_start = self._autostart_chk.isChecked()
         cfg["general"]["auto_start"] = auto_start
@@ -838,6 +995,8 @@ class SettingsWindow(QWidget):
         cfg["behavior"]["remember_last_page"] = self._remember_page_chk.isChecked()
         cfg["behavior"]["auto_hide_fullscreen"] = self._autohide_chk.isChecked()
         cfg["behavior"]["auto_hide_mode"] = self._autohide_mode.currentText()
+        cfg["behavior"]["scroll_smoothing"] = round(self._scroll_smoothing_spin.value(), 2)
+        cfg["behavior"]["snap_strength"] = round(self._snap_strength_spin.value(), 2)
 
         cfg["indicators"]["privacy_dots"] = self._privacy_chk.isChecked()
         cfg["indicators"]["dnd_pill"] = self._dnd_chk.isChecked()
@@ -855,6 +1014,7 @@ class SettingsWindow(QWidget):
         cfg["appearance"]["scale"] = round(self._scale_spin.value(), 2)
         cfg["appearance"]["offset_x"] = self._off_x_spin.value()
         cfg["appearance"]["offset_y"] = self._off_y_spin.value()
+        cfg["appearance"]["border"] = self._border_enabled_chk.isChecked()
 
         cfg["sizes"]["compact_width"] = self._compact_w.value()
         cfg["sizes"]["compact_height"] = self._compact_h.value()
@@ -866,6 +1026,11 @@ class SettingsWindow(QWidget):
         cfg["animation"]["speed"] = round(self._speed_spin.value(), 2)
         cfg["animation"]["stiffness"] = float(self._stiff_spin.value())
         cfg["animation"]["damping"] = float(self._damp_spin.value())
+        cfg["animation"]["page_transition"] = str(self._page_transition_box.currentData() or "slide_fade")
+        cfg["animation"]["active_glow"] = self._active_glow_chk.isChecked()
+        cfg["animation"]["reduce_motion"] = self._reduce_motion_box.currentText()
+        cfg.setdefault("debug", {})["page_input"] = self._page_input_debug_chk.isChecked()
+        cfg["debug"]["frame_stats"] = self._frame_stats_chk.isChecked()
 
         order: list[str] = []
         enabled: list[str] = []
@@ -883,6 +1048,10 @@ class SettingsWindow(QWidget):
         cfg["modules"]["enabled"] = enabled
 
         cfg["module_settings"].setdefault("sticky_notes", {})["palette"] = self._notes_palette_box.currentText()
+        cfg["module_settings"].setdefault("media", {})["animations"] = self._media_animations_chk.isChecked()
+        cfg["module_settings"]["media"]["equalizer"] = self._media_equalizer_chk.isChecked()
+        cfg["module_settings"]["media"]["art_style"] = str(self._media_art_style_box.currentData() or "square")
+        cfg["module_settings"].setdefault("system_stats", {})["sparklines"] = self._stats_sparklines_chk.isChecked()
         cfg["module_settings"].setdefault("clipboard", {})["persist_history"] = self._cb_persist_chk.isChecked()
         cfg["module_settings"]["lyrics"]["network_enabled"] = self._lyrics_net_chk.isChecked()
         cfg["module_settings"]["lyrics"]["sync_offset_ms"] = self._lyrics_offset_spin.value()
@@ -900,6 +1069,7 @@ class SettingsWindow(QWidget):
             t_data["background"] = self._bg_swatch.hex_color
             t_data["border"] = self._border_swatch.hex_color
             t_data["accent"] = self._accent_swatch.hex_color
+            t_data["accent_glow"] = self._accent_glow_swatch.hex_color
             t_data["text_primary"] = self._text_swatch.hex_color
             theme_file.write_text(json.dumps(t_data, indent=2) + "\n", encoding="utf-8")
             self._theme.load_theme(cfg["general"]["theme"], emit=True)

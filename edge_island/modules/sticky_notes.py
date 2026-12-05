@@ -13,11 +13,10 @@ import unicodedata
 import uuid
 
 from PySide6.QtCore import QPoint, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
-    QDialog,
     QFileDialog,
     QHBoxLayout,
     QInputDialog,
@@ -118,7 +117,6 @@ class FloatingStickyWindow(QWidget):
     ) -> None:
         super().__init__(None)
         self.note_id = note.id
-        self._color_hex = color_hex
         self._on_save_geom = on_save_geom
         self._drag_offset: Optional[QPoint] = None
         self._updating = False
@@ -171,7 +169,6 @@ class FloatingStickyWindow(QWidget):
     def sync_from_note(self, note: StickyNote, color_hex: str) -> None:
         self._updating = True
         try:
-            self._color_hex = color_hex
             fg = contrast_text_for(color_hex)
             self.setStyleSheet(
                 f"""

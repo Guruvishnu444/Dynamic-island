@@ -6,13 +6,14 @@ import math
 import random
 from typing import Any, Optional
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
     QCursor,
     QPainter,
     QPainterPath,
     QPaintEvent,
+    QPalette,
     QPen,
 )
 from PySide6.QtWidgets import QWidget
@@ -29,9 +30,9 @@ class MascotBuddyWidget(QWidget):
         self.setFixedSize(self._size_px, self._size_px)
         self.setToolTip("Edge Island Buddy")
 
-        self._accent = QColor("#5B8CFF")
+        self._face_color = self.palette().color(QPalette.ColorRole.Window)
+        self._eye_color = self.palette().color(QPalette.ColorRole.WindowText)
         self._eye_override: Optional[QColor] = None
-        self._is_light_theme = False
         self._island_state = "idle"
 
         # Current and target animated state
@@ -58,13 +59,13 @@ class MascotBuddyWidget(QWidget):
             self.setFixedSize(px, px)
             self.update()
 
-    def set_theme_colors(self, accent: QColor, is_light: bool) -> None:
-        self._accent = accent
-        self._is_light_theme = is_light
+    def set_theme_colors(self, face: QColor, eyes: QColor) -> None:
+        self._face_color = face
+        self._eye_color = eyes
         self.update()
 
     def set_eye_override(self, color: Optional[QColor]) -> None:
-        self._eye_override = color
+        self._eye_override = color if color is not None and color.isValid() else None
         self.update()
 
     def set_playing(self, playing: bool) -> None:
@@ -133,11 +134,11 @@ class MascotBuddyWidget(QWidget):
 
         # Flat dark sphere body (no rim stroke or glow)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#0F1117"))
+        p.setBrush(self._face_color)
         p.drawEllipse(face_rect)
 
         # Bright expressive eyes positioned with subtle 2.5D spherical offset
-        eye_color = self._eye_override or QColor("#F5F8FF")
+        eye_color = self._eye_override or self._eye_color
 
         eye_center_x = cx + self._gaze_x * (r * 0.36)
         eye_center_y = cy + self._gaze_y * (r * 0.30)
@@ -181,16 +182,6 @@ class MascotBuddyWidget(QWidget):
                 )
 
         p.restore()
-
-    @staticmethod
-    def _blend(c1: QColor, c2: QColor, t: float) -> QColor:
-        t = max(0.0, min(1.0, t))
-        return QColor(
-            int(c1.red() * (1 - t) + c2.red() * t),
-            int(c1.green() * (1 - t) + c2.green() * t),
-            int(c1.blue() * (1 - t) + c2.blue() * t),
-            int(c1.alpha() * (1 - t) + c2.alpha() * t),
-        )
 
 
 class MascotModule(IslandModule):
@@ -266,8 +257,10 @@ class MascotModule(IslandModule):
     def _apply_theme_and_settings(self) -> None:
         if not self._buddy or not self.ctx:
             return
-        accent = self.ctx.theme.color("accent")
-        self._buddy.set_theme_colors(accent, self.ctx.theme.is_light())
+        self._buddy.set_theme_colors(
+            self.ctx.theme.color("surface"),
+            self.ctx.theme.color("text_primary"),
+        )
         override = str(self.settings().get("eye_color", "")).strip()
         self._buddy.set_eye_override(QColor(override) if override else None)
 

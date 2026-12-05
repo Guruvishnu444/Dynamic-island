@@ -1,9 +1,9 @@
 {
-  "config_version": 2,
+  "config_version": 3,
   "general": {
     "monitor": "primary",
     "dock_side": "top",
-    "theme": "default",
+    "theme": "mono_black",
     "auto_start": false,
     "safe_mode_notify": true
   },
@@ -11,7 +11,8 @@
     "scale": 1.0,
     "offset_x": 0,
     "offset_y": 0,
-    "shape": "pill"
+    "shape": "pill",
+    "border": false
   },
   "edge_line": {
     "length": 120,
@@ -41,7 +42,9 @@
     "scroll_invert": false,
     "scroll_wrap": true,
     "remember_last_page": true,
-    "last_page_id": "system_stats",
+    "last_page_id": "file_tray",
+    "scroll_smoothing": 0.55,
+    "snap_strength": 0.5,
     "auto_hide_fullscreen": true,
     "auto_hide_mode": "hide",
     "auto_hide_rules": {}
@@ -50,7 +53,10 @@
     "preset": "Snappy",
     "speed": 1.0,
     "stiffness": 340.0,
-    "damping": 28.0
+    "damping": 28.0,
+    "page_transition": "slide_fade",
+    "active_glow": false,
+    "reduce_motion": "auto"
   },
   "indicators": {
     "privacy_dots": true,
@@ -99,7 +105,13 @@
     },
     "system_stats": {
       "poll_interval_ms": 2000,
-      "show_temperature": true
+      "show_temperature": true,
+      "sparklines": false
+    },
+    "media": {
+      "animations": true,
+      "equalizer": true,
+      "art_style": "square"
     },
     "timer": {
       "presets_minutes": [
@@ -143,5 +155,9 @@
       "enabled": false,
       "eye_color": ""
     }
+  },
+  "debug": {
+    "frame_stats": false,
+    "page_input": false
   }
 }

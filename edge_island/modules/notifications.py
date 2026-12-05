@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import threading
 from typing import Optional
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -61,13 +61,12 @@ class NotificationsModule(IslandModule):
         self._seen_ids: set[int] = set()
         self._items: list[MirroredNotification] = []
         self._status_text: str = "Initializing..."
-
-    def status_reason(self) -> str:
-        return self._status_text
-
         self._expanded: Optional[QWidget] = None
         self._status_lbl: Optional[QLabel] = None
         self._list: Optional[QListWidget] = None
+
+    def status_reason(self) -> str:
+        return self._status_text
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx

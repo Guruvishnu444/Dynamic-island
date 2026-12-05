@@ -49,7 +49,8 @@ def test_config_migration_drops_obsolete_and_migrates_fields() -> None:
 
 
 def test_spring_animator_converges_to_target() -> None:
-    _app = QApplication.instance() or QApplication([])
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
     anim = IslandAnimator()
     anim.configure_spring("Snappy", speed=2.0, stiffness=SPRING_PRESETS["Snappy"][0], damping=SPRING_PRESETS["Snappy"][1])
     anim.snap(QRectF(100, 1, 120, 4), radius=2.0, opacity=1.0)
@@ -103,7 +104,7 @@ def test_theme_contrast_and_lrc_parsing() -> None:
     assert relative_luminance("#000000") == 0.0
     assert relative_luminance("#FFFFFF") == 1.0
     assert contrast_text_for("#000000") == "#FFFFFF"
-    assert contrast_text_for("#FFFFFF") == "#0B0F17"
+    assert contrast_text_for("#FFFFFF") == "#000000"
 
     lrc = parse_lrc("[00:10.50]First line\n[00:15.00]Second line\n[invalid]Skip")
     assert lrc == [(10.5, "First line"), (15.0, "Second line")]

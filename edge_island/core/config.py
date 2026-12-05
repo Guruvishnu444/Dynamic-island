@@ -16,7 +16,7 @@ from edge_island.core.logger import get_logger
 
 log = get_logger("config")
 
-CONFIG_VERSION = 2
+CONFIG_VERSION = 3
 VALID_DOCK_SIDES = ("top", "bottom", "left", "right")
 VALID_SHAPES = ("pill", "notch", "rounded-rect")
 VALID_EASINGS = ("Smooth", "Snappy", "Bouncy")
@@ -35,6 +35,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "offset_x": 0,
         "offset_y": 0,
         "shape": "pill",
+        "border": True,
     },
     "edge_line": {
         "length": 120,
@@ -65,6 +66,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "scroll_wrap": True,
         "remember_last_page": True,
         "last_page_id": "",
+        "scroll_smoothing": 0.55,
+        "snap_strength": 0.5,
         "auto_hide_fullscreen": True,
         "auto_hide_mode": "hide",
         "auto_hide_rules": {},
@@ -74,6 +77,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "speed": 1.0,
         "stiffness": 340,
         "damping": 28,
+        "page_transition": "slide_fade",
+        "active_glow": True,
+        "reduce_motion": "auto",
     },
     "indicators": {
         "privacy_dots": True,
@@ -121,8 +127,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "palette": "monochrome",
         },
         "system_stats": {
-            "poll_interval_ms": 2000,
+            "poll_interval_ms": 1000,
             "show_temperature": True,
+            "sparklines": False,
+        },
+        "media": {
+            "animations": True,
+            "equalizer": True,
+            "art_style": "square",
         },
         "timer": {
             "presets_minutes": [1, 5, 15, 25],
@@ -161,6 +173,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "enabled": False,
             "eye_color": "",
         },
+    },
+    "debug": {
+        "frame_stats": False,
+        "page_input": False,
     },
 }
 
@@ -220,6 +236,13 @@ def migrate_config(parsed: dict[str, Any]) -> tuple[dict[str, Any], bool, list[s
                     edge_cfg["length"] = sizes["edge_line_length"]
                 if "edge_line_thickness" in sizes and "thickness" not in edge_cfg:
                     edge_cfg["thickness"] = sizes["edge_line_thickness"]
+
+        if not isinstance(old_ver, int) or old_ver < 3:
+            if isinstance(gen, dict) and gen.get("theme", "default") == "default":
+                # Keep existing v2 users on the old monochrome palette after the default changes.
+                gen["theme"] = "mono_black"
+            work.setdefault("appearance", {})["border"] = False
+            work.setdefault("animation", {})["active_glow"] = False
 
     mods = work.get("modules")
     if isinstance(mods, dict):
@@ -430,6 +453,8 @@ class ConfigManager(QObject):
         beh["scroll_wrap"] = bool(beh.get("scroll_wrap", True))
         beh["remember_last_page"] = bool(beh.get("remember_last_page", True))
         beh["last_page_id"] = str(beh.get("last_page_id", ""))
+        beh["scroll_smoothing"] = round(_clamp_float(beh.get("scroll_smoothing"), 0.0, 1.0, 0.55), 2)
+        beh["snap_strength"] = round(_clamp_float(beh.get("snap_strength"), 0.0, 1.0, 0.5), 2)
 
         anim = cfg["animation"]
         if anim.get("preset") not in VALID_EASINGS:
@@ -437,6 +462,17 @@ class ConfigManager(QObject):
         anim["speed"] = round(_clamp_float(anim.get("speed"), 0.5, 2.0, 1.0), 2)
         anim["stiffness"] = _clamp_float(anim.get("stiffness"), 60.0, 900.0, 340.0)
         anim["damping"] = _clamp_float(anim.get("damping"), 6.0, 80.0, 28.0)
+        if anim.get("page_transition") not in ("slide_fade", "slide", "fade", "none"):
+            anim["page_transition"] = "slide_fade"
+        if anim.get("reduce_motion") not in ("auto", "on", "off"):
+            anim["reduce_motion"] = "auto"
+        anim["active_glow"] = bool(anim.get("active_glow", True))
+
+        app_cfg["border"] = bool(app_cfg.get("border", True))
+
+        debug = cfg.setdefault("debug", {})
+        debug["frame_stats"] = bool(debug.get("frame_stats", False))
+        debug["page_input"] = bool(debug.get("page_input", False))
 
         ind = cfg["indicators"]
         ind["privacy_dots"] = bool(ind.get("privacy_dots", True))

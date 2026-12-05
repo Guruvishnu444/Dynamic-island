@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
@@ -14,7 +16,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QColorDialog, QPushButton, QWidget
 
-from edge_island.core.theme import contrast_text_for, relative_luminance
+from edge_island.core.theme import contrast_text_for, qcolor_from_hex, qt_css_color
 
 
 class ColorSwatchButton(QPushButton):
@@ -24,14 +26,18 @@ class ColorSwatchButton(QPushButton):
 
     def __init__(
         self,
-        hex_color: str = "#5B8CFF",
+        hex_color: str,
+        border_hex: str,
+        focus_hex: str,
         tooltip: str = "Click to choose color",
         parent: QWidget | None = None,
+        allow_alpha: bool = False,
     ) -> None:
         super().__init__(parent)
-        self._hex = hex_color
-        self._border = "#4A5568"
-        self._focus = "#5B8CFF"
+        self._allow_alpha = allow_alpha
+        self._hex = self._normalized_color(hex_color)
+        self._border = border_hex
+        self._focus = focus_hex
         self.setFixedSize(84, 28)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(tooltip)
@@ -43,8 +49,14 @@ class ColorSwatchButton(QPushButton):
         return self._hex
 
     def set_hex_color(self, hex_color: str) -> None:
-        self._hex = hex_color
+        self._hex = self._normalized_color(hex_color)
         self._update_style()
+
+    def _normalized_color(self, value: str) -> str:
+        color = qcolor_from_hex(value)
+        if self._allow_alpha:
+            return f"#{color.red():02X}{color.green():02X}{color.blue():02X}{color.alpha():02X}"
+        return color.name().upper()
 
     def set_chrome_colors(self, border_hex: str, focus_hex: str) -> None:
         self._border = border_hex
@@ -54,10 +66,11 @@ class ColorSwatchButton(QPushButton):
     def _update_style(self) -> None:
         fg = contrast_text_for(self._hex)
         self.setText(self._hex.upper())
+        swatch = qt_css_color(self._hex)
         self.setStyleSheet(
             f"""
             QPushButton {{
-                background-color: {self._hex};
+                background-color: {swatch};
                 color: {fg};
                 border: 1.5px solid {self._border};
                 border-radius: 7px;
@@ -75,9 +88,14 @@ class ColorSwatchButton(QPushButton):
         )
 
     def _pick(self) -> None:
-        chosen = QColorDialog.getColor(QColor(self._hex), self, "Select Color")
+        options = QColorDialog.ColorDialogOption.ShowAlphaChannel if self._allow_alpha else QColorDialog.ColorDialogOption(0)
+        chosen = QColorDialog.getColor(QColor(self._hex), self, "Select Color", options=options)
         if chosen.isValid():
-            self._hex = chosen.name().upper()
+            self._hex = self._normalized_color(
+                f"#{chosen.red():02X}{chosen.green():02X}{chosen.blue():02X}{chosen.alpha():02X}"
+                if self._allow_alpha
+                else chosen.name().upper()
+            )
             self._update_style()
             self.color_changed.emit(self._hex)
 
@@ -85,14 +103,17 @@ class ColorSwatchButton(QPushButton):
 class PillPreviewWidget(QWidget):
     """Live miniature preview of the Edge Island pill appearance."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, theme_tokens: dict[str, Any], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setMinimumHeight(82)
-        self._bg = "#0E1015"
-        self._border = "#30374A"
-        self._accent = "#5B8CFF"
-        self._text = "#F4F6FB"
-        self._text_muted = "#9BA5BB"
+        self._bg = str(theme_tokens["background"])
+        self._border = str(theme_tokens["border"])
+        self._accent = str(theme_tokens["accent"])
+        self._text = str(theme_tokens["text_primary"])
+        self._text_muted = str(theme_tokens["text_secondary"])
+        self._frame_top = str(theme_tokens["background_alt"])
+        self._frame_bottom = str(theme_tokens["surface"])
+        self._frame_border = str(theme_tokens["border"])
         self._radius = 18
         self._notch = False
 
@@ -104,7 +125,13 @@ class PillPreviewWidget(QWidget):
         text: str,
         radius: int,
         notch: bool,
+        accent_glow: str,
         text_muted: str | None = None,
+        border_enabled: bool = True,
+        glow_enabled: bool = False,
+        frame_top: str | None = None,
+        frame_bottom: str | None = None,
+        frame_border: str | None = None,
     ) -> None:
         self._bg = bg
         self._border = border
@@ -113,29 +140,27 @@ class PillPreviewWidget(QWidget):
         self._text_muted = text_muted or text
         self._radius = radius
         self._notch = notch
+        self._accent_glow = accent_glow
+        self._border_enabled = border_enabled
+        self._glow_enabled = glow_enabled
+        self._frame_top = frame_top or bg
+        self._frame_bottom = frame_bottom or bg
+        self._frame_border = frame_border or border
         self.update()
 
     def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        # Rounded backdrop contrasting naturally with light or dark pills
-        is_light_pill = relative_luminance(self._bg) > 0.45
         backdrop_rect = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
         bg_grad = QLinearGradient(backdrop_rect.topLeft(), backdrop_rect.bottomRight())
-        if is_light_pill:
-            bg_grad.setColorAt(0.0, QColor("#C9D4E4"))
-            bg_grad.setColorAt(1.0, QColor("#DCE4F0"))
-            frame_border = QColor("#B4C0D2")
-        else:
-            bg_grad.setColorAt(0.0, QColor("#121621"))
-            bg_grad.setColorAt(1.0, QColor("#1C2232"))
-            frame_border = QColor("#293246")
+        bg_grad.setColorAt(0.0, QColor(self._frame_top))
+        bg_grad.setColorAt(1.0, QColor(self._frame_bottom))
 
         backdrop_path = QPainterPath()
         backdrop_path.addRoundedRect(backdrop_rect, 12.0, 12.0)
         p.fillPath(backdrop_path, bg_grad)
-        p.setPen(QPen(frame_border, 1.0))
+        p.setPen(QPen(QColor(self._frame_border), 1.0))
         p.drawPath(backdrop_path)
 
         w = min(252.0, float(self.width()) - 40.0)
@@ -149,7 +174,17 @@ class PillPreviewWidget(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.fillPath(path, QColor(self._bg))
 
-        # Indicator dot (flat solid, no glow)
+        if self._glow_enabled:
+            glow = qcolor_from_hex(self._accent_glow)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(glow, 3.0))
+            p.drawPath(path)
+        if self._border_enabled:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(self._border), 1.0))
+            p.drawPath(path)
+
+        # Indicator dot
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(self._accent))
         p.drawEllipse(QRectF(x + 14.0, y + h / 2.0 - 4.0, 8.0, 8.0))

@@ -108,6 +108,18 @@ def make_pixmap(name: str, color: str | QColor, size: int = 16) -> QPixmap:
         p.setBrush(c)
         p.drawEllipse(QPointF(s * 0.31, s * 0.71), s * 0.10, s * 0.08)
         p.drawEllipse(QPointF(s * 0.67, s * 0.65), s * 0.10, s * 0.08)
+    elif name == "bolt":
+        p.setBrush(c)
+        p.setPen(Qt.PenStyle.NoPen)
+        path = QPainterPath()
+        path.moveTo(s * 0.56, s * 0.12)
+        path.lineTo(s * 0.28, s * 0.54)
+        path.lineTo(s * 0.47, s * 0.54)
+        path.lineTo(s * 0.40, s * 0.88)
+        path.lineTo(s * 0.74, s * 0.42)
+        path.lineTo(s * 0.54, s * 0.42)
+        path.closeSubpath()
+        p.drawPath(path)
     elif name in ("volume_high", "volume_low", "volume_mute"):
         path = QPainterPath()
         path.moveTo(s * 0.18, s * 0.40)

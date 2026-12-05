@@ -6,19 +6,37 @@ import asyncio
 import base64
 from dataclasses import dataclass
 import json
+import math
 import subprocess
 import threading
 import time
 from typing import Any, Optional
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QImage, QPixmap
+import psutil
+from PySide6.QtCore import QEasingCurve, QFileInfo, QObject, QPropertyAnimation, QRectF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import (
+    QColor,
+    QMouseEvent,
+    QFont,
+    QImage,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPalette,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 from PySide6.QtWidgets import (
     QComboBox,
     QFileIconProvider,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
     QSlider,
     QVBoxLayout,
     QWidget,
@@ -27,6 +45,18 @@ from PySide6.QtWidgets import (
 from edge_island.core.activity_manager import Activity
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
+from edge_island.core.winutil import system_reduced_motion
+from edge_island.modules.media_art import (
+    ArtworkKey,
+    ArtworkMemoryCache,
+    artwork_key,
+    choose_artist_album_text,
+    decode_thumbnail_chunks,
+    ease_bar_value,
+    elide_text,
+    marquee_offset,
+    validate_thumbnail,
+)
 from edge_island.ui.widgets.icons import make_icon, make_pixmap
 
 log = get_logger("modules.media")
@@ -44,6 +74,16 @@ _APP_NAME_MAP = {
     "itunes": "iTunes",
     "applemusic": "Apple Music",
     "microsoft.zunemusic": "Media Player",
+}
+
+_APP_EXE_MAP = {
+    "spotify": "spotify.exe",
+    "chrome": "chrome.exe",
+    "msedge": "msedge.exe",
+    "firefox": "firefox.exe",
+    "brave": "brave.exe",
+    "opera": "opera.exe",
+    "vlc": "vlc.exe",
 }
 
 
@@ -70,6 +110,7 @@ def _format_duration(seconds: float) -> str:
 @dataclass
 class MediaSnapshot:
     session_id: str = ""
+    app_id: str = ""
     app_name: str = ""
     title: str = ""
     artist: str = ""
@@ -86,7 +127,7 @@ class MediaSnapshot:
     can_repeat: bool = False
     shuffle: bool = False
     repeat_mode: str = "NONE"
-    art_key: str = ""
+    art_key: ArtworkKey = ("", "", "", "")
     art_bytes: Optional[bytes] = None
     updated_mono: float = 0.0
     available_sessions: list[tuple[str, str]] = None  # type: ignore[assignment]
@@ -99,6 +140,272 @@ class MediaSnapshot:
 class _MediaSignals(QObject):
     snapshot_ready = Signal(object)
     fallback_notice = Signal(str)
+
+
+class _EqualizerWidget(QWidget):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(22, 16)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._levels = [0.08] * 5
+        self._color = QColor()
+
+    def set_levels(self, levels: list[float], color: str) -> None:
+        self._levels = [max(0.08, min(1.0, float(value))) for value in levels[:5]]
+        self._levels.extend([0.08] * (5 - len(self._levels)))
+        self._color = QColor(color)
+        self.update()
+
+    def paintEvent(self, _event: Any) -> None:
+        if self._color.alpha() == 0:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self._color)
+        bar_width = 2.4
+        gap = 1.5
+        total = 5 * bar_width + 4 * gap
+        x = (self.width() - total) / 2
+        for index, level in enumerate(self._levels):
+            height = max(2.0, (self.height() - 2) * level)
+            painter.drawRoundedRect(QRectF(x + index * (bar_width + gap), self.height() - height, bar_width, height), 1.0, 1.0)
+
+
+class _ProgressSlider(QSlider):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.setFixedHeight(20)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._track = QColor()
+        self._accent = QColor()
+        self._hovered = False
+        self._dragging = False
+        self._glow_enabled = False
+
+    def set_theme_colors(self, track: str, accent: str) -> None:
+        self._track = QColor(track)
+        self._accent = QColor(accent)
+        self.update()
+
+    def set_glow_enabled(self, enabled: bool) -> None:
+        self._glow_enabled = bool(enabled)
+        self.update()
+
+    def _value_from_x(self, x: float) -> int:
+        inset = 7.0
+        span = max(1.0, self.width() - inset * 2)
+        ratio = max(0.0, min(1.0, (x - inset) / span))
+        return round(self.minimum() + ratio * (self.maximum() - self.minimum()))
+
+    def enterEvent(self, event: Any) -> None:
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event: Any) -> None:
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            self._dragging = True
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+            self.setSliderDown(True)
+            self.setValue(self._value_from_x(event.position().x()))
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._dragging:
+            self.setValue(self._value_from_x(event.position().x()))
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._dragging:
+            self.setValue(self._value_from_x(event.position().x()))
+            self._dragging = False
+            self.setSliderDown(False)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, _event: Any) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        inset = 7.0
+        center_y = self.height() / 2.0
+        track = QRectF(inset, center_y - 2.0, max(1.0, self.width() - 2 * inset), 4.0)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self._track)
+        painter.drawRoundedRect(track, 2.0, 2.0)
+
+        value_range = max(1, self.maximum() - self.minimum())
+        ratio = max(0.0, min(1.0, (self.value() - self.minimum()) / value_range))
+        head_x = track.left() + ratio * track.width()
+        fill = QRectF(track.left(), track.top(), max(0.0, head_x - track.left()), track.height())
+        painter.setBrush(self._accent if self.isEnabled() else self.palette().color(QPalette.ColorRole.Mid))
+        painter.drawRoundedRect(fill, 2.0, 2.0)
+
+        if self._glow_enabled and self.isEnabled():
+            glow = QRadialGradient(head_x, center_y, 10.0)
+            glow_color = QColor(self._accent)
+            glow_color.setAlpha(82)
+            glow.setColorAt(0.0, glow_color)
+            glow.setColorAt(1.0, QColor(0, 0, 0, 0))
+            painter.setBrush(glow)
+            painter.drawEllipse(QRectF(head_x - 10.0, center_y - 10.0, 20.0, 20.0))
+
+        radius = 6.0 if self._hovered or self._dragging else 4.5
+        painter.setBrush(self._accent if self.isEnabled() else self.palette().color(QPalette.ColorRole.Mid))
+        if self.hasFocus():
+            painter.setPen(QPen(self._accent, 1.0))
+        painter.drawEllipse(QRectF(head_x - radius, center_y - radius, radius * 2, radius * 2))
+
+
+class _FeedbackButton(QPushButton):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._press_scale = 1.0
+        self._animations_enabled = True
+        self._press_animation = QVariantAnimation(self)
+        self._press_animation.valueChanged.connect(self._set_press_scale)
+        self.pressed.connect(lambda: self._animate_press_scale(0.94))
+        self.released.connect(lambda: self._animate_press_scale(1.0))
+
+    def set_animations_enabled(self, enabled: bool) -> None:
+        self._animations_enabled = bool(enabled)
+        if not self._animations_enabled:
+            self._press_animation.stop()
+            self._press_scale = 1.0
+            self.update()
+
+    def _animate_press_scale(self, target: float) -> None:
+        if not self._animations_enabled:
+            self._press_scale = 1.0
+            self.update()
+            return
+        self._press_animation.stop()
+        self._press_animation.setStartValue(self._press_scale)
+        self._press_animation.setEndValue(target)
+        pressed = target < self._press_scale
+        self._press_animation.setDuration(70 if pressed else 140)
+        self._press_animation.setEasingCurve(
+            QEasingCurve.Type.OutCubic if pressed else QEasingCurve.Type.OutBack
+        )
+        self._press_animation.start()
+
+    def _set_press_scale(self, value: Any) -> None:
+        self._press_scale = float(value)
+        self.update()
+
+    def paintEvent(self, _event: Any) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.translate(self.width() / 2.0, self.height() / 2.0)
+        painter.scale(self._press_scale, self._press_scale)
+        painter.translate(-self.width() / 2.0, -self.height() / 2.0)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
+
+
+class _MarqueeLabel(QLabel):
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._full_text = text
+        self._active = False
+        self._slide_offset = 0.0
+        self._started_mono = time.monotonic()
+        self._timer = QTimer(self)
+        self._timer.setInterval(33)
+        self._timer.timeout.connect(self.update)
+
+    def set_marquee_text(self, text: str) -> None:
+        if text != self._full_text:
+            self._full_text = text
+            self._started_mono = time.monotonic()
+        super().setText(text)
+        self._sync_timer()
+        self.update()
+
+    def set_active(self, active: bool) -> None:
+        self._active = bool(active)
+        self._sync_timer()
+        self.update()
+
+    def set_slide_offset(self, offset: float) -> None:
+        self._slide_offset = float(offset)
+        self.update()
+
+    def _sync_timer(self) -> None:
+        overflows = self.fontMetrics().horizontalAdvance(self._full_text) > self.width()
+        if self._active and overflows and not self._timer.isActive():
+            self._started_mono = time.monotonic()
+            self._timer.start()
+        elif (not self._active or not overflows) and self._timer.isActive():
+            self._timer.stop()
+
+    def resizeEvent(self, event: Any) -> None:
+        super().resizeEvent(event)
+        self._sync_timer()
+
+    def paintEvent(self, _event: Any) -> None:
+        if not self._full_text or self.width() <= 0 or self.height() <= 0:
+            return
+        metrics = self.fontMetrics()
+        text_width = metrics.horizontalAdvance(self._full_text)
+        overflow = text_width > self.width()
+        if not overflow or not self._active:
+            direction = self.layoutDirection()
+            display = elide_text(self._full_text, metrics, self.width(), direction)
+            painter = QPainter(self)
+            painter.setFont(self.font())
+            painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+            painter.translate(self._slide_offset, 0.0)
+            painter.drawText(
+                self.rect(),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                display,
+            )
+            return
+
+        layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        layer.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(layer)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        painter.setFont(self.font())
+        painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+        painter.translate(self._slide_offset, 0.0)
+        baseline = (self.height() + metrics.ascent() - metrics.descent()) / 2
+        gap = 36.0
+        offset = marquee_offset(time.monotonic() - self._started_mono, text_width, self.width(), gap_px=gap)
+        if self.layoutDirection() == Qt.LayoutDirection.RightToLeft:
+            first_x = self.width() - text_width + offset
+            painter.drawText(first_x, baseline, self._full_text)
+            painter.drawText(first_x - text_width - gap, baseline, self._full_text)
+        else:
+            first_x = -offset
+            painter.drawText(first_x, baseline, self._full_text)
+            painter.drawText(first_x + text_width + gap, baseline, self._full_text)
+        painter.end()
+
+        mask = QLinearGradient(0, 0, self.width(), 0)
+        mask.setColorAt(0.0, QColor(0, 0, 0, 0))
+        mask.setColorAt(0.08, QColor(0, 0, 0, 255))
+        mask.setColorAt(0.92, QColor(0, 0, 0, 255))
+        mask.setColorAt(1.0, QColor(0, 0, 0, 0))
+        mask_painter = QPainter(layer)
+        mask_painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+        mask_painter.fillRect(layer.rect(), mask)
+        mask_painter.end()
+        target = QPainter(self)
+        target.drawImage(0, 0, layer)
 
 
 _PS_SMTC_HELPER = r"""
@@ -142,6 +449,9 @@ Write-Output ('{"ok":true,"event":"ready","mode":"' + $mode + '"}')
 
 $selectedSid = ''
 $lastArtKey = ''
+$script:artRetryKey = ''
+$script:artRetryCount = 0
+$script:artRetryTimes = @()
 $paused = $false
 $lastSig = ''
 $readTask = $null
@@ -196,31 +506,49 @@ Function Emit-Snapshot([bool]$force) {
     $controls = if ($info) { $info.Controls } else { $null }
     $rep = if ($info -and $info.AutoRepeatMode) { $info.AutoRepeatMode.ToString().ToUpper() } else { 'NONE' }
     $shuf = if ($info -and $info.IsShuffleActive) { [bool]$info.IsShuffleActive } else { $false }
-    $artKey = if ($title -or $artist) { "$title|$artist|$album" } else { '' }
+    $artKey = if ($title -or $artist) { "$aumid|$title|$artist|$album" } else { '' }
+
+    $now = [Environment]::TickCount64
+    if ($artKey -ne $script:artRetryKey) {
+        $script:artRetryKey = $artKey
+        $script:artRetryCount = 0
+        $script:artRetryTimes = if ($artKey) { @(($now + 300), ($now + 1000), ($now + 2500)) } else { @() }
+    }
+    $artRetryDue = $false
+    if ($artKey) {
+        $artRetryDue = $script:artRetryCount -eq 0
+        if ($script:artRetryCount -gt 0 -and $script:artRetryCount -le 3) {
+            $artRetryDue = $now -ge $script:artRetryTimes[$script:artRetryCount - 1]
+        }
+    }
 
     $sig = "$($script:selectedSid)|$status|$title|$artist|$album|$([int]$pos)|$([int]$dur)|$shuf|$rep|$($sids.Count)"
-    if (-not $force -and $sig -eq $script:lastSig) {
+    if (-not $force -and $sig -eq $script:lastSig -and -not $artRetryDue) {
         return
     }
     $script:lastSig = $sig
 
-    $artB64 = ''
-    if ($props -and $props.Thumbnail -and $artKey -and $artKey -ne $script:lastArtKey) {
+    $artBytes = $null
+    if ($artRetryDue -and $props -and $props.Thumbnail -and $artKey -and $artKey -ne $script:lastArtKey) {
         try {
             $stream = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
             $sz = [int]$stream.Size
             if ($sz -gt 0 -and $sz -le 5242880) {
                 $reader = [Windows.Storage.Streams.DataReader]::new($stream.GetInputStreamAt(0))
                 $loaded = Await ($reader.LoadAsync([uint32]$sz)) ([uint32])
-                $bytes = New-Object byte[] $loaded
-                $reader.ReadBytes($bytes)
-                $artB64 = [Convert]::ToBase64String($bytes)
+                if ($loaded -eq $sz) {
+                    $artBytes = New-Object byte[] $loaded
+                    $reader.ReadBytes($artBytes)
+                }
                 $reader.Dispose()
-                $script:lastArtKey = $artKey
             }
             $stream.Dispose()
         } catch {}
     }
+    if ($artKey -and $artRetryDue -and $script:artRetryCount -lt 4) { $script:artRetryCount++ }
+    $artB64 = if ($artBytes) { [Convert]::ToBase64String($artBytes) } else { '' }
+    $artChunkSize = 49152
+    $artChunkCount = if ($artB64) { [int][Math]::Ceiling($artB64.Length / $artChunkSize) } else { 0 }
 
     $obj = @{
         ok = $true
@@ -242,10 +570,18 @@ Function Emit-Snapshot([bool]$force) {
         shuf = $shuf
         rep = $rep
         art_key = $artKey
-        art_b64 = $artB64
+        art_byte_count = if ($artBytes) { $artBytes.Length } else { 0 }
+        art_chunk_count = $artChunkCount
         sessions = $sids
     }
     Write-Output ($obj | ConvertTo-Json -Compress)
+    for ($chunkIndex = 0; $chunkIndex -lt $artChunkCount; $chunkIndex++) {
+        $start = $chunkIndex * $artChunkSize
+        $length = [Math]::Min($artChunkSize, $artB64.Length - $start)
+        $chunk = $artB64.Substring($start, $length)
+        $chunkObj = @{ ok = $true; event = 'art_chunk'; key = $artKey; data = $chunk }
+        Write-Output ($chunkObj | ConvertTo-Json -Compress)
+    }
 }
 
 Emit-Snapshot $true
@@ -254,6 +590,10 @@ while ($true) {
         $readTask = [Console]::In.ReadLineAsync()
     }
     $waitMs = if ($paused) { 2500 } elseif ($script:lastSig -eq 'EMPTY') { 2000 } else { 900 }
+    if ($script:artRetryKey -and $script:artRetryCount -gt 0 -and $script:artRetryCount -le 3) {
+        $retryIn = [int][Math]::Max(1, $script:artRetryTimes[$script:artRetryCount - 1] - [Environment]::TickCount64)
+        $waitMs = [Math]::Min($waitMs, $retryIn)
+    }
     if ($readTask.Wait($waitMs)) {
         $line = $readTask.Result
         $readTask = $null
@@ -265,6 +605,11 @@ while ($true) {
             if ($cmd.cmd -eq 'quit') { break }
             if ($cmd.cmd -eq 'pause') { $paused = $true; continue }
             if ($cmd.cmd -eq 'resume') { $paused = $false; Emit-Snapshot $true; continue }
+            if ($cmd.cmd -eq 'art_ok' -and $cmd.key) {
+                $script:lastArtKey = [string]$cmd.key
+                if ($script:artRetryKey -eq $script:lastArtKey) { $script:artRetryCount = 4 }
+                continue
+            }
             if ($cmd.cmd -eq 'select' -and $cmd.sid) {
                 $script:selectedSid = [string]$cmd.sid
                 Emit-Snapshot $true
@@ -324,15 +669,30 @@ class MediaModule(IslandModule):
         self._mgr_tokens: list[tuple[str, Any]] = []
 
         self._snapshot = MediaSnapshot()
-        self._art_cache: dict[str, QPixmap] = {}
-        self._app_icon_cache: dict[str, QPixmap] = {}
+        self._art_cache = ArtworkMemoryCache(capacity=24)
+        self._art_retry_tasks: dict[ArtworkKey, asyncio.Task[None]] = {}
+        self._app_icon_cache: dict[str, QImage] = {}
         self._icon_provider = QFileIconProvider()
+        self._art_source = "placeholder"
+        self._art_bytes_size = 0
+        self._art_pixel_size = "none"
+        self._art_diag_key: tuple[Any, ...] | None = None
         self._seeking = False
-        self._island_visible = True
+        self._island_visible = False
+        self._island_state = "idle"
+        self._media_page_visible = False
+        self._paused = False
+        self._eq_levels = [0.08] * 5
+        self._eq_seed = 1
+        self._eq_fade_until = 0.0
+        self._spectrum_levels: list[float] = []
+        self._last_anim_tick = time.monotonic()
+        self._vinyl_angle = 0.0
+        self._vinyl_velocity = 0.0
         self._smtc_available = False
 
         self._tick_timer = QTimer()
-        self._tick_timer.setInterval(1000)
+        self._tick_timer.setInterval(33)
         self._tick_timer.timeout.connect(self._on_progress_tick)
 
         # Compact UI
@@ -340,14 +700,29 @@ class MediaModule(IslandModule):
         self._c_art: Optional[QLabel] = None
         self._c_title: Optional[QLabel] = None
         self._c_play: Optional[QPushButton] = None
+        self._c_eq: Optional[_EqualizerWidget] = None
 
         # Expanded UI
         self._expanded: Optional[QWidget] = None
         self._e_session_box: Optional[QComboBox] = None
         self._e_art: Optional[QLabel] = None
-        self._e_title: Optional[QLabel] = None
-        self._e_artist: Optional[QLabel] = None
+        self._e_art_old: Optional[QLabel] = None
+        self._art_fade_effect: Optional[QGraphicsOpacityEffect] = None
+        self._art_fade_animation: Optional[QPropertyAnimation] = None
+        self._e_title: Optional[_MarqueeLabel] = None
+        self._e_artist: Optional[_MarqueeLabel] = None
+        self._title_fade_effect: Optional[QGraphicsOpacityEffect] = None
+        self._artist_fade_effect: Optional[QGraphicsOpacityEffect] = None
+        self._title_fade_animation: Optional[QPropertyAnimation] = None
+        self._artist_fade_animation: Optional[QPropertyAnimation] = None
+        self._title_slide_animation: Optional[QVariantAnimation] = None
+        self._artist_slide_animation: Optional[QVariantAnimation] = None
+        self._progress_animation: Optional[QPropertyAnimation] = None
+        self._play_fade_effect: Optional[QGraphicsOpacityEffect] = None
+        self._play_fade_animation: Optional[QPropertyAnimation] = None
         self._e_app: Optional[QLabel] = None
+        self._e_app_icon: Optional[QLabel] = None
+        self._e_eq: Optional[_EqualizerWidget] = None
         self._e_pos_lbl: Optional[QLabel] = None
         self._e_dur_lbl: Optional[QLabel] = None
         self._e_seek: Optional[QSlider] = None
@@ -369,6 +744,8 @@ class MediaModule(IslandModule):
         ctx.event_bus.subscribe("media_action", self._on_media_action)
         ctx.event_bus.subscribe("island_state_changed", self._on_island_state)
         ctx.event_bus.subscribe("island_paused", self._on_island_paused)
+        ctx.event_bus.subscribe("current_page_changed", self._on_current_page_changed)
+        ctx.event_bus.subscribe("visualizer_levels", self._on_visualizer_levels)
         ctx.event_bus.subscribe("theme_reloaded", self._on_theme_reloaded)
 
         self._thread = threading.Thread(
@@ -385,6 +762,8 @@ class MediaModule(IslandModule):
             self.ctx.event_bus.unsubscribe("media_action", self._on_media_action)
             self.ctx.event_bus.unsubscribe("island_state_changed", self._on_island_state)
             self.ctx.event_bus.unsubscribe("island_paused", self._on_island_paused)
+            self.ctx.event_bus.unsubscribe("current_page_changed", self._on_current_page_changed)
+            self.ctx.event_bus.unsubscribe("visualizer_levels", self._on_visualizer_levels)
             self.ctx.event_bus.unsubscribe("theme_reloaded", self._on_theme_reloaded)
             self.ctx.activity_manager.clear_source(self.id)
 
@@ -425,15 +804,25 @@ class MediaModule(IslandModule):
             self._c_art.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
             self._c_title = QLabel("No media")
-            self._c_title.setMinimumWidth(60)
+            self._c_title.setMinimumWidth(32)
+            self._c_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            compact_font = self._c_title.font()
+            compact_font.setFamilies([
+                "Segoe UI Variable", "Segoe UI", "Nirmala UI", "Segoe UI Symbol", "Segoe UI Emoji"
+            ])
+            self._c_title.setFont(compact_font)
 
-            self._c_play = QPushButton("")
+            self._c_eq = _EqualizerWidget(w)
+            self._c_eq.hide()
+
+            self._c_play = _FeedbackButton()
             self._c_play.setFixedSize(26, 24)
             self._c_play.setToolTip("Play / Pause")
             self._c_play.clicked.connect(lambda: self._dispatch_control("play_pause"))
 
             lay.addWidget(self._c_art)
             lay.addWidget(self._c_title, 1)
+            lay.addWidget(self._c_eq)
             lay.addWidget(self._c_play)
             self._compact = w
         self._sync_ui()
@@ -453,7 +842,20 @@ class MediaModule(IslandModule):
             self._e_art = QLabel("")
             self._e_art.setFixedSize(64, 64)
             self._e_art.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._e_art.setStyleSheet("border-radius: 10px; background: rgba(128, 128, 128, 0.14);")
+            self._e_art_old = QLabel(self._e_art)
+            self._e_art_old.setGeometry(self._e_art.rect())
+            self._e_art_old.hide()
+            self._art_fade_effect = QGraphicsOpacityEffect(self._e_art_old)
+            self._e_art_old.setGraphicsEffect(self._art_fade_effect)
+            self._art_fade_animation = QPropertyAnimation(self._art_fade_effect, b"opacity", self._e_art_old)
+            self._art_fade_animation.setDuration(200)
+            self._art_fade_animation.setStartValue(1.0)
+            self._art_fade_animation.setEndValue(0.0)
+            self._art_fade_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._art_fade_animation.finished.connect(self._e_art_old.hide)
+            self._e_eq = _EqualizerWidget(self._e_art)
+            self._e_eq.move(40, 44)
+            self._e_eq.hide()
 
             info = QVBoxLayout()
             info.setSpacing(2)
@@ -461,20 +863,65 @@ class MediaModule(IslandModule):
             meta_row = QHBoxLayout()
             self._e_app = QLabel("Media")
             self._e_app.setProperty("muted", True)
+            self._e_app.setMinimumWidth(0)
+            self._e_app.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+            self._e_app_icon = QLabel()
+            self._e_app_icon.setFixedSize(16, 16)
+            self._e_app_icon.hide()
             self._e_session_box = QComboBox()
             self._e_session_box.setMaximumWidth(150)
             self._e_session_box.setToolTip("Switch active media source")
             self._e_session_box.currentIndexChanged.connect(self._on_session_selected)
-            meta_row.addWidget(self._e_app, 1)
+            meta_row.addWidget(self._e_app)
+            meta_row.addWidget(self._e_app_icon)
+            meta_row.addStretch(1)
             meta_row.addWidget(self._e_session_box)
 
-            self._e_title = QLabel("Nothing playing")
+            self._e_title = _MarqueeLabel("Nothing playing")
+            self._e_title.setMinimumWidth(0)
+            self._e_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             tf = QFont()
             tf.setBold(True)
+            tf.setFamilies([
+                "Segoe UI Variable", "Segoe UI", "Nirmala UI", "Segoe UI Symbol", "Segoe UI Emoji"
+            ])
             self._e_title.setFont(tf)
+            self._title_fade_effect = QGraphicsOpacityEffect(self._e_title)
+            self._e_title.setGraphicsEffect(self._title_fade_effect)
+            self._title_fade_animation = QPropertyAnimation(self._title_fade_effect, b"opacity", self._e_title)
+            self._title_fade_animation.setDuration(160)
+            self._title_fade_animation.setStartValue(0.45)
+            self._title_fade_animation.setEndValue(1.0)
+            self._title_fade_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._title_slide_animation = QVariantAnimation(self._e_title)
+            self._title_slide_animation.setDuration(160)
+            self._title_slide_animation.setStartValue(4.0)
+            self._title_slide_animation.setEndValue(0.0)
+            self._title_slide_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._title_slide_animation.valueChanged.connect(self._e_title.set_slide_offset)
 
-            self._e_artist = QLabel("Play audio in Spotify, Chrome, VLC, etc.")
+            self._e_artist = _MarqueeLabel("Play audio in Spotify, Chrome, VLC, etc.")
             self._e_artist.setProperty("muted", True)
+            self._e_artist.setMinimumWidth(0)
+            self._e_artist.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            artist_font = self._e_artist.font()
+            artist_font.setFamilies([
+                "Segoe UI Variable", "Segoe UI", "Nirmala UI", "Segoe UI Symbol", "Segoe UI Emoji"
+            ])
+            self._e_artist.setFont(artist_font)
+            self._artist_fade_effect = QGraphicsOpacityEffect(self._e_artist)
+            self._e_artist.setGraphicsEffect(self._artist_fade_effect)
+            self._artist_fade_animation = QPropertyAnimation(self._artist_fade_effect, b"opacity", self._e_artist)
+            self._artist_fade_animation.setDuration(160)
+            self._artist_fade_animation.setStartValue(0.45)
+            self._artist_fade_animation.setEndValue(1.0)
+            self._artist_fade_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._artist_slide_animation = QVariantAnimation(self._e_artist)
+            self._artist_slide_animation.setDuration(160)
+            self._artist_slide_animation.setStartValue(4.0)
+            self._artist_slide_animation.setEndValue(0.0)
+            self._artist_slide_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._artist_slide_animation.valueChanged.connect(self._e_artist.set_slide_offset)
 
             info.addLayout(meta_row)
             info.addWidget(self._e_title)
@@ -491,9 +938,16 @@ class MediaModule(IslandModule):
             self._e_pos_lbl = QLabel("0:00")
             self._e_pos_lbl.setProperty("muted", True)
             self._e_pos_lbl.setFixedWidth(38)
+            time_font = self._e_pos_lbl.font()
+            time_font.setFamilies(["Consolas", "Cascadia Mono", "Segoe UI"])
+            time_font.setFixedPitch(True)
+            self._e_pos_lbl.setFont(time_font)
 
-            self._e_seek = QSlider(Qt.Orientation.Horizontal)
+            self._e_seek = _ProgressSlider()
             self._e_seek.setRange(0, 1000)
+            self._progress_animation = QPropertyAnimation(self._e_seek, b"value", self._e_seek)
+            self._progress_animation.setDuration(160)
+            self._progress_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
             self._e_seek.sliderPressed.connect(lambda: setattr(self, "_seeking", True))
             self._e_seek.sliderReleased.connect(self._on_seek_released)
 
@@ -501,6 +955,7 @@ class MediaModule(IslandModule):
             self._e_dur_lbl.setProperty("muted", True)
             self._e_dur_lbl.setFixedWidth(38)
             self._e_dur_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self._e_dur_lbl.setFont(time_font)
 
             prog.addWidget(self._e_pos_lbl)
             prog.addWidget(self._e_seek, 1)
@@ -510,29 +965,36 @@ class MediaModule(IslandModule):
             # Transport controls
             ctrls = QHBoxLayout()
             ctrls.setSpacing(8)
-            self._e_shuffle = QPushButton("")
-            self._e_shuffle.setFixedSize(32, 28)
+            self._e_shuffle = _FeedbackButton()
+            self._e_shuffle.setFixedSize(36, 32)
             self._e_shuffle.setCheckable(True)
             self._e_shuffle.setToolTip("Toggle shuffle")
             self._e_shuffle.clicked.connect(lambda: self._dispatch_control("shuffle"))
 
-            self._e_prev = QPushButton("")
-            self._e_prev.setFixedSize(38, 30)
+            self._e_prev = _FeedbackButton()
+            self._e_prev.setFixedSize(36, 32)
             self._e_prev.setToolTip("Previous track")
             self._e_prev.clicked.connect(lambda: self._dispatch_control("prev"))
 
-            self._e_play = QPushButton("")
-            self._e_play.setFixedSize(46, 32)
+            self._e_play = _FeedbackButton()
+            self._e_play.setFixedSize(36, 32)
             self._e_play.setToolTip("Play / Pause")
             self._e_play.clicked.connect(lambda: self._dispatch_control("play_pause"))
+            self._play_fade_effect = QGraphicsOpacityEffect(self._e_play)
+            self._e_play.setGraphicsEffect(self._play_fade_effect)
+            self._play_fade_animation = QPropertyAnimation(self._play_fade_effect, b"opacity", self._e_play)
+            self._play_fade_animation.setDuration(140)
+            self._play_fade_animation.setStartValue(0.55)
+            self._play_fade_animation.setEndValue(1.0)
+            self._play_fade_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
 
-            self._e_next = QPushButton("")
-            self._e_next.setFixedSize(38, 30)
+            self._e_next = _FeedbackButton()
+            self._e_next.setFixedSize(36, 32)
             self._e_next.setToolTip("Next track")
             self._e_next.clicked.connect(lambda: self._dispatch_control("next"))
 
-            self._e_repeat = QPushButton("")
-            self._e_repeat.setFixedSize(32, 28)
+            self._e_repeat = _FeedbackButton()
+            self._e_repeat.setFixedSize(36, 32)
             self._e_repeat.setCheckable(True)
             self._e_repeat.setToolTip("Cycle repeat mode")
             self._e_repeat.clicked.connect(lambda: self._dispatch_control("repeat"))
@@ -633,6 +1095,10 @@ class MediaModule(IslandModule):
         assert self._stop_event is not None
         await self._stop_event.wait()
 
+        for task in self._art_retry_tasks.values():
+            task.cancel()
+        self._art_retry_tasks.clear()
+
         # Cleanup WinRT handlers
         for sid, toks in list(self._session_tokens.items()):
             sess = self._sessions_by_id.get(sid)
@@ -699,6 +1165,8 @@ class MediaModule(IslandModule):
         log.info("Media module connected via signed powershell.exe WindowsRuntime helper")
 
         assert proc.stdout is not None
+        pending_art: dict[str, Any] | None = None
+        pending_chunks: list[str] = []
         for raw_line in proc.stdout:
             if self._stop_flag.is_set():
                 break
@@ -709,25 +1177,63 @@ class MediaModule(IslandModule):
                 msg = json.loads(line)
             except Exception:
                 continue
-            if msg.get("event") != "snap":
-                continue
-            if msg.get("empty"):
-                self._signals.snapshot_ready.emit(MediaSnapshot())
-                continue
-            art_bytes: Optional[bytes] = None
-            if msg.get("art_b64"):
-                try:
-                    art_bytes = base64.b64decode(str(msg["art_b64"]))
-                except Exception:
-                    art_bytes = None
-            sessions_list = [(str(s), _friendly_app_name(str(s))) for s in msg.get("sessions", [])]
-            status_name = str(msg.get("status", "CLOSED"))
-            snap = MediaSnapshot(
+            event = msg.get("event")
+            if event == "snap":
+                if pending_art is not None:
+                    self._emit_powershell_snapshot(pending_art, None)
+                    pending_art = None
+                    pending_chunks = []
+                if msg.get("empty"):
+                    self._signals.snapshot_ready.emit(MediaSnapshot())
+                    continue
+                if int(msg.get("art_chunk_count", 0) or 0) > 0:
+                    pending_art = msg
+                    pending_chunks = []
+                else:
+                    self._emit_powershell_snapshot(msg, None)
+            elif event == "art_chunk" and pending_art is not None:
+                if str(msg.get("key", "")) == str(pending_art.get("art_key", "")):
+                    pending_chunks.append(str(msg.get("data", "")))
+                    expected = int(pending_art.get("art_chunk_count", 0) or 0)
+                    if len(pending_chunks) == expected:
+                        art_bytes: Optional[bytes] = None
+                        try:
+                            declared = int(pending_art.get("art_byte_count", 0) or 0)
+                            art_bytes = decode_thumbnail_chunks(pending_chunks, declared)
+                        except (ValueError, TypeError):
+                            log.warning("PowerShell thumbnail base64 decoding failed")
+                        self._emit_powershell_snapshot(pending_art, art_bytes)
+                        pending_art = None
+                        pending_chunks = []
+
+        if pending_art is not None:
+            self._emit_powershell_snapshot(pending_art, None)
+
+        rc = proc.wait()
+        self._ps_proc = None
+        if not self._stop_flag.is_set():
+            return False, f"PowerShell helper terminated (rc={rc})"
+        return True, ""
+
+    def _emit_powershell_snapshot(
+        self, msg: dict[str, Any], art_bytes: Optional[bytes]
+    ) -> None:
+        aumid = str(msg.get("aumid", ""))
+        title = str(msg.get("title", ""))
+        artist = str(msg.get("artist", ""))
+        album = str(msg.get("album", ""))
+        status_name = str(msg.get("status", "CLOSED"))
+        sessions_list = [
+            (str(s), _friendly_app_name(str(s))) for s in msg.get("sessions", [])
+        ]
+        self._signals.snapshot_ready.emit(
+            MediaSnapshot(
                 session_id=str(msg.get("sid", "")),
-                app_name=_friendly_app_name(str(msg.get("aumid", ""))),
-                title=str(msg.get("title", "")),
-                artist=str(msg.get("artist", "")),
-                album=str(msg.get("album", "")),
+                app_id=aumid,
+                app_name=_friendly_app_name(aumid),
+                title=title,
+                artist=artist,
+                album=album,
                 status=status_name,
                 is_playing=(status_name == "PLAYING"),
                 position_sec=float(msg.get("pos", 0.0) or 0.0),
@@ -740,18 +1246,12 @@ class MediaModule(IslandModule):
                 can_repeat=bool(msg.get("can_rep", False)),
                 shuffle=bool(msg.get("shuf", False)),
                 repeat_mode=str(msg.get("rep", "NONE")),
-                art_key=str(msg.get("art_key", "")),
+                art_key=artwork_key(aumid, title, artist, album),
                 art_bytes=art_bytes,
                 updated_mono=time.monotonic(),
                 available_sessions=sessions_list,
             )
-            self._signals.snapshot_ready.emit(snap)
-
-        rc = proc.wait()
-        self._ps_proc = None
-        if not self._stop_flag.is_set():
-            return False, f"PowerShell helper terminated (rc={rc})"
-        return True, ""
+        )
 
     def _show_fallback_notice(self, _detail: str) -> None:
         if self._fallback_notified or not self.ctx:
@@ -851,9 +1351,9 @@ class MediaModule(IslandModule):
         artist = (props.artist or "").strip() if props else ""
         album = (props.album_title or "").strip() if props else ""
 
-        art_key = f"{title}|{artist}|{album}" if (title or artist) else ""
+        art_key = artwork_key(aumid, title, artist, album)
         art_bytes: Optional[bytes] = None
-        if props and props.thumbnail and art_key and art_key not in self._art_cache:
+        if props and props.thumbnail and (title or artist):
             art_bytes = await self._read_thumbnail(props.thumbnail)
 
         pos_sec = max(0.0, tl.position.total_seconds()) if tl and tl.position else 0.0
@@ -863,6 +1363,7 @@ class MediaModule(IslandModule):
         available = [(k, _friendly_app_name(k)) for k in self._sessions_by_id.keys()]
         snap = MediaSnapshot(
             session_id=sid,
+            app_id=aumid,
             app_name=app_name,
             title=title,
             artist=artist,
@@ -885,6 +1386,52 @@ class MediaModule(IslandModule):
             available_sessions=available,
         )
         self._signals.snapshot_ready.emit(snap)
+
+        if props and (title or artist) and art_key not in self._art_retry_tasks:
+            validation = validate_thumbnail(art_bytes) if art_bytes else None
+            if validation is None or validation.image is None:
+                task = asyncio.create_task(self._retry_artwork(sid, art_key, snap))
+                self._art_retry_tasks[art_key] = task
+
+    async def _retry_artwork(
+        self, session_id: str, key: ArtworkKey, base_snapshot: MediaSnapshot
+    ) -> None:
+        """Re-fetch properties after common browser artwork publication delays."""
+        try:
+            retry_started = time.monotonic()
+            for retry_at in (0.3, 1.0, 2.5):
+                remaining = retry_at - (time.monotonic() - retry_started)
+                if remaining > 0:
+                    await asyncio.sleep(remaining)
+                if self._stop_flag.is_set() or self._selected_session_id != session_id:
+                    return
+                session = self._sessions_by_id.get(session_id)
+                if session is None:
+                    return
+                try:
+                    props = await session.try_get_media_properties_async()
+                except Exception:
+                    props = None
+                title = (props.title or "").strip() if props else ""
+                artist = (props.artist or "").strip() if props else ""
+                album = (props.album_title or "").strip() if props else ""
+                if artwork_key(base_snapshot.app_id, title, artist, album) != key:
+                    return
+                if not props or not props.thumbnail:
+                    continue
+                image_bytes = await self._read_thumbnail(props.thumbnail)
+                if image_bytes:
+                    if validate_thumbnail(image_bytes).image is None:
+                        continue
+                    refreshed = MediaSnapshot(**{
+                        **base_snapshot.__dict__,
+                        "art_bytes": image_bytes,
+                        "updated_mono": time.monotonic(),
+                    })
+                    self._signals.snapshot_ready.emit(refreshed)
+                    return
+        finally:
+            self._art_retry_tasks.pop(key, None)
 
     async def _read_thumbnail(self, thumb_ref: Any) -> Optional[bytes]:
         import importlib
@@ -910,21 +1457,116 @@ class MediaModule(IslandModule):
             return None
 
     def _apply_snapshot(self, snap: MediaSnapshot) -> None:
+        track_changed = snap.art_key != self._snapshot.art_key
+        previous_progress = self._e_seek.value() if track_changed and self._e_seek else None
+        play_state_changed = snap.is_playing != self._snapshot.is_playing
+        if track_changed:
+            self._eq_seed = sum(ord(char) for value in snap.art_key for char in value) or 1
+            self._art_source = "placeholder"
+            self._art_bytes_size = 0
+            self._art_pixel_size = "none"
+        animate_track_change = (
+            track_changed
+            and bool(self._snapshot.title)
+            and bool(snap.title)
+            and self._animations_enabled()
+            and self._island_visible
+        )
+        if animate_track_change and self._e_art and self._e_art_old and self._art_fade_effect:
+            previous = self._e_art.pixmap()
+            if previous is not None and not previous.isNull():
+                self._e_art_old.setGeometry(self._e_art.rect())
+                self._e_art_old.setPixmap(QPixmap(previous))
+                self._art_fade_effect.setOpacity(1.0)
+                self._e_art_old.show()
+                self._e_art_old.raise_()
+        if self._snapshot.is_playing and not snap.is_playing:
+            self._eq_fade_until = time.monotonic() + 0.25
         if snap.art_bytes and snap.art_key:
-            qimg = QImage.fromData(snap.art_bytes)
-            if not qimg.isNull():
-                pix = QPixmap.fromImage(qimg).scaled(
-                    64,
-                    64,
-                    Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                    Qt.TransformationMode.SmoothTransformation,
+            icon = self._app_icon_image(snap)
+            result = validate_thumbnail(snap.art_bytes, app_icon=icon)
+            raw_image = result.image if result.image is not None else QImage.fromData(snap.art_bytes)
+            self._art_bytes_size = len(snap.art_bytes)
+            self._art_pixel_size = (
+                f"{raw_image.width()}x{raw_image.height()}" if not raw_image.isNull() else "decode-failed"
+            )
+            if result.image is not None:
+                self._art_cache.put(snap.art_key, result.image)
+                self._art_source = "smtc"
+                if self._ps_proc is not None:
+                    self._send_ps_cmd({
+                        "cmd": "art_ok",
+                        "key": "|".join((snap.app_id, snap.title, snap.artist, snap.album)),
+                    })
+            else:
+                self._art_source = "smtc" if self._art_cache.get(snap.art_key) else "placeholder"
+                log.warning(
+                    "Rejected SMTC thumbnail: backend=%s app_id=%s title=%r bytes=%d pixels=%s reason=%s",
+                    self.backend_name,
+                    snap.app_id,
+                    snap.title,
+                    len(snap.art_bytes),
+                    self._art_pixel_size,
+                    result.reason,
                 )
-                if len(self._art_cache) > 24:
-                    self._art_cache.clear()
-                self._art_cache[snap.art_key] = pix
+        else:
+            cached = self._art_cache.get(snap.art_key)
+            self._art_source = "smtc" if cached is not None else "placeholder"
+
+        diagnostic_key = (
+            snap.app_id, snap.title, snap.artist, snap.album, self.backend_name,
+            self._art_source, self._art_bytes_size, self._art_pixel_size,
+        )
+        if diagnostic_key != self._art_diag_key:
+            self._art_diag_key = diagnostic_key
+            log.info(
+                "Artwork diagnostic: backend=%s app_id=%s source=%s thumbnail_bytes=%d pixel_size=%s draw_path=%s title=%r",
+                self.backend_name,
+                snap.app_id or "unknown",
+                self._art_source,
+                self._art_bytes_size,
+                self._art_pixel_size,
+                "session-thumbnail" if self._art_source == "smtc" else "placeholder-tile",
+                snap.title,
+            )
 
         self._snapshot = snap
         self._sync_ui()
+        if animate_track_change:
+            for effect, animation in (
+                (self._art_fade_effect, self._art_fade_animation),
+                (self._title_fade_effect, self._title_fade_animation),
+                (self._artist_fade_effect, self._artist_fade_animation),
+            ):
+                if effect and animation:
+                    animation.stop()
+                    effect.setOpacity(float(animation.startValue()))
+                    animation.start()
+            for animation in (self._title_slide_animation, self._artist_slide_animation):
+                if animation:
+                    animation.stop()
+                    animation.start()
+        if (
+            animate_track_change
+            and previous_progress is not None
+            and self._progress_animation is not None
+            and self._e_seek is not None
+            and not self._seeking
+            and self._animations_enabled()
+        ):
+            target_progress = (
+                int(max(0.0, min(1.0, snap.position_sec / snap.duration_sec)) * 1000)
+                if snap.duration_sec > 0
+                else 0
+            )
+            self._progress_animation.stop()
+            self._progress_animation.setStartValue(previous_progress)
+            self._progress_animation.setEndValue(target_progress)
+            self._progress_animation.start()
+        if play_state_changed and self._animations_enabled() and self._play_fade_animation:
+            self._play_fade_animation.stop()
+            self._play_fade_effect.setOpacity(float(self._play_fade_animation.startValue()))
+            self._play_fade_animation.start()
         self._update_tick_timer()
 
         if self.ctx:
@@ -945,63 +1587,335 @@ class MediaModule(IslandModule):
             else:
                 self.ctx.activity_manager.remove("media_now_playing")
 
+    def diagnostics_summary(self) -> str:
+        """Describe the current artwork source and SMTC thumbnail dimensions."""
+        snap = self._snapshot
+        return (
+            f"backend={self.backend_name}; artwork={self._art_source}; "
+            f"thumbnail={self._art_pixel_size} ({self._art_bytes_size} bytes); "
+            f"app={snap.app_name or 'unknown'}; title={snap.title or 'none'}"
+        )
+
+    def _app_icon_image(self, snap: MediaSnapshot) -> QImage:
+        key = (snap.app_id or snap.app_name).casefold()
+        if key in self._app_icon_cache:
+            return QImage(self._app_icon_cache[key])
+
+        haystack = f"{snap.app_id} {snap.app_name}".casefold()
+        executable = next(
+            (exe for token, exe in _APP_EXE_MAP.items() if token in haystack), None
+        )
+        image = QImage()
+        if executable:
+            try:
+                for proc in psutil.process_iter(["name", "exe"]):
+                    info = proc.info
+                    if str(info.get("name") or "").casefold() != executable:
+                        continue
+                    path = str(info.get("exe") or "")
+                    if not path or not QFileInfo(path).exists():
+                        continue
+                    icon = self._icon_provider.icon(QFileInfo(path))
+                    pixmap = icon.pixmap(32, 32)
+                    if not pixmap.isNull():
+                        image = pixmap.toImage()
+                    break
+            except Exception:
+                log.debug("Could not read source application icon", exc_info=True)
+        self._app_icon_cache[key] = QImage(image)
+        return image
+
+    @staticmethod
+    def _cover_pixmap(
+        image: QImage,
+        size: int,
+        dpr: float,
+        radius: float,
+        vinyl: bool = False,
+        rotation: float = 0.0,
+        accent: str = "currentColor",
+        card: str = "transparent",
+    ) -> QPixmap:
+        pixel_size = max(1, round(size * dpr))
+        scaled = image.scaled(
+            pixel_size,
+            pixel_size,
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        left = max(0, (scaled.width() - pixel_size) // 2)
+        top = max(0, (scaled.height() - pixel_size) // 2)
+        result = QPixmap(pixel_size, pixel_size)
+        result.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(result)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        clip = QPainterPath()
+        if vinyl:
+            clip.addEllipse(QRectF(0, 0, pixel_size, pixel_size))
+        else:
+            clip.addRoundedRect(QRectF(0, 0, pixel_size, pixel_size), radius * dpr, radius * dpr)
+        painter.setClipPath(clip)
+        painter.save()
+        if vinyl:
+            painter.translate(pixel_size / 2, pixel_size / 2)
+            painter.rotate(rotation)
+            painter.translate(-pixel_size / 2, -pixel_size / 2)
+        painter.drawImage(
+            QRectF(0, 0, pixel_size, pixel_size),
+            scaled,
+            QRectF(left, top, pixel_size, pixel_size),
+        )
+        painter.restore()
+        if vinyl:
+            groove = QColor(accent)
+            groove.setAlphaF(0.18)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(groove, max(0.7, dpr)))
+            for inset in (0.20, 0.32, 0.44):
+                painter.drawEllipse(QRectF(
+                    pixel_size * inset,
+                    pixel_size * inset,
+                    pixel_size * (1.0 - inset * 2),
+                    pixel_size * (1.0 - inset * 2),
+                ))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(card))
+            hole = pixel_size * 0.18
+            painter.drawEllipse(QRectF(
+                (pixel_size - hole) / 2, (pixel_size - hole) / 2, hole, hole
+            ))
+        painter.end()
+        result.setDevicePixelRatio(dpr)
+        return result
+
+    def _set_art_tile(
+        self,
+        label: QLabel,
+        image: QImage | None,
+        size: int,
+        radius: int,
+        muted: str,
+        vinyl: bool = False,
+    ) -> None:
+        theme = self.ctx.theme.data if self.ctx else {}
+        card = str(theme.get("surface", "transparent"))
+        accent = str(theme.get("accent", "currentColor"))
+        rotation = round(self._vinyl_angle / 2.0) * 2.0 if vinyl else 0.0
+        token = (self._snapshot.art_key, self._art_source, card, accent, size, vinyl, rotation)
+        if label.property("artToken") == token:
+            return
+        label.setProperty("artToken", token)
+        shape = f"{size // 2}px" if vinyl else f"{radius}px"
+        label.setStyleSheet(f"background-color: {card}; border-radius: {shape};")
+        if image is not None and not image.isNull():
+            label.setPixmap(self._cover_pixmap(
+                image, size, label.devicePixelRatioF(), radius, vinyl, rotation, accent, card
+            ))
+        else:
+            label.setPixmap(make_pixmap("music", muted, max(12, size // 2)))
+
+    def _animations_enabled(self) -> bool:
+        media = self.settings()
+        reduce_motion = str(self.ctx.config.get("animation", "reduce_motion", default="auto")) if self.ctx else "auto"
+        return bool(media.get("animations", True)) and reduce_motion != "on" and not (
+            reduce_motion == "auto" and system_reduced_motion()
+        )
+
+    def _equalizer_enabled(self) -> bool:
+        return bool(self.settings().get("equalizer", True))
+
+    def _visualizer_enabled(self) -> bool:
+        if not self.ctx:
+            return False
+        enabled = self.ctx.config.get("modules", "enabled", default=[])
+        return isinstance(enabled, list) and "visualizer" in enabled
+
+    def _on_current_page_changed(self, _event: str, page_id: Any) -> None:
+        self._media_page_visible = str(page_id) == self.id
+        self._island_visible = not self._paused and (
+            self._island_state == "compact"
+            or (self._island_state == "expanded" and self._media_page_visible)
+        )
+        self._update_tick_timer()
+
+    def _on_visualizer_levels(self, _event: str, levels: Any) -> None:
+        if isinstance(levels, (list, tuple)):
+            self._spectrum_levels = [max(0.08, min(1.0, float(value))) for value in levels[:5]]
+
     def _update_tick_timer(self) -> None:
-        should_run = self._snapshot.is_playing and self._island_visible and self._snapshot.duration_sec > 0
-        if should_run and not self._tick_timer.isActive():
-            self._tick_timer.start()
-        elif not should_run and self._tick_timer.isActive():
+        now = time.monotonic()
+        is_playing_visible = self._snapshot.is_playing and self._island_visible
+        has_pause_easing = self._animations_enabled() and (
+            now < self._eq_fade_until or self._vinyl_velocity > 1.0
+        )
+        should_run = is_playing_visible or (self._island_visible and has_pause_easing)
+        if should_run:
+            interval = 33 if self._animations_enabled() else 1000
+            self._tick_timer.setInterval(interval)
+            if not self._tick_timer.isActive():
+                self._last_anim_tick = now
+                self._tick_timer.start()
+        elif self._tick_timer.isActive():
             self._tick_timer.stop()
 
     def _on_progress_tick(self) -> None:
-        if not self._snapshot.is_playing or self._seeking:
-            return
-        elapsed = time.monotonic() - self._snapshot.updated_mono
-        cur = min(self._snapshot.duration_sec, self._snapshot.position_sec + elapsed)
-        if self._e_pos_lbl:
-            self._e_pos_lbl.setText(_format_duration(cur))
-        if self._e_seek and self._snapshot.duration_sec > 0:
-            val = int((cur / self._snapshot.duration_sec) * 1000)
-            self._e_seek.blockSignals(True)
-            self._e_seek.setValue(val)
-            self._e_seek.blockSignals(False)
+        now = time.monotonic()
+        elapsed = min(0.1, max(0.0, now - self._last_anim_tick))
+        self._last_anim_tick = now
+        s = self._snapshot
+        animated = self._animations_enabled()
+        playing = s.is_playing and self._island_visible and animated
+
+        if s.is_playing and self._island_visible and not self._seeking:
+            position = min(s.duration_sec, s.position_sec + max(0.0, now - s.updated_mono)) if s.duration_sec > 0 else s.position_sec + max(0.0, now - s.updated_mono)
+            if self._e_pos_lbl and s.duration_sec > 0:
+                self._e_pos_lbl.setText(_format_duration(position))
+            if self._e_seek and s.duration_sec > 0:
+                self._e_seek.blockSignals(True)
+                self._e_seek.setValue(int((position / s.duration_sec) * 1000))
+                self._e_seek.blockSignals(False)
+
+        accent = str(self.ctx.theme.data.get("accent", "currentColor")) if self.ctx else "currentColor"
+        eq_on = self._equalizer_enabled() and animated and self._island_visible
+        if eq_on and playing:
+            if self._visualizer_enabled() and self._spectrum_levels:
+                targets = self._spectrum_levels
+            else:
+                phase = (self._eq_seed % 97) * 0.071
+                targets = [
+                    0.12 + 0.78 * max(0.0, min(1.0, 0.5 + 0.30 * math.sin(now * (2.0 + i * 0.16) + phase + i) + 0.20 * math.sin(now * 3.1 + i * 1.7)))
+                    for i in range(5)
+                ]
+        elif eq_on and now < self._eq_fade_until:
+            targets = [0.08] * 5
+        else:
+            targets = [0.08] * 5
+        duration = 0.25 if not playing else 0.12
+        self._eq_levels = [
+            ease_bar_value(current, target, elapsed, duration)
+            for current, target in zip(self._eq_levels, targets)
+        ]
+        for widget in (self._c_eq, self._e_eq):
+            if widget:
+                widget.set_levels(self._eq_levels, accent)
+                widget.setVisible(eq_on)
+
+        vinyl_enabled = str(self.settings().get("art_style", "square")) == "vinyl"
+        target_velocity = 60.0 if vinyl_enabled and playing else 0.0
+        if animated:
+            self._vinyl_velocity = ease_bar_value(self._vinyl_velocity, target_velocity, elapsed, 0.25)
+            self._vinyl_angle = (self._vinyl_angle + self._vinyl_velocity * elapsed) % 360.0
+            if vinyl_enabled and self._e_art and self._island_visible:
+                image = self._art_cache.get(self._snapshot.art_key)
+                muted = str(self.ctx.theme.data.get("text_secondary", "currentColor")) if self.ctx else "currentColor"
+                self._set_art_tile(self._e_art, image, 64, 32, muted, vinyl=True)
+        else:
+            self._vinyl_velocity = 0.0
+        self._update_tick_timer()
 
     def _on_theme_reloaded(self, _event: str, _data: Any) -> None:
         self._sync_ui()
 
+    def on_event(self, event: str, _data: Any) -> None:
+        if event == "config_reloaded":
+            self._sync_ui()
+            self._update_tick_timer()
+
     def _sync_ui(self) -> None:
         s = self._snapshot
-        pix = self._art_cache.get(s.art_key)
-        fg = str(self.ctx.theme.data.get("text_primary", "#F4F6FB")) if self.ctx else "#F4F6FB"
-        muted = str(self.ctx.theme.data.get("text_secondary", "#9BA5BB")) if self.ctx else "#9BA5BB"
+        theme = self.ctx.theme.data if self.ctx else {}
+        fg = str(theme.get("text_primary", "currentColor"))
+        muted = str(theme.get("text_secondary", "currentColor"))
+        accent = str(theme.get("accent", "currentColor"))
+        track_color = str(theme.get("surface", "currentColor"))
+        image = self._art_cache.get(s.art_key)
 
         if self._compact is not None:
-            if pix is not None and not pix.isNull():
-                self._c_art.setPixmap(pix.scaled(22, 22, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-            else:
-                self._c_art.setPixmap(make_pixmap("music", muted, 16))
-            display = f"{s.title} — {s.artist}" if (s.title and s.artist) else (s.title or "No media")
-            compact_w = int(self.ctx.config.get("sizes", "compact_width", default=290)) if self.ctx else 290
-            elided = self._c_title.fontMetrics().elidedText(
-                display, Qt.TextElideMode.ElideRight, max(80, compact_w - 92)
+            self._c_play.set_animations_enabled(self._animations_enabled())
+            self._set_art_tile(self._c_art, image, 20, 4, muted)
+            display = s.title or "No media"
+            show_eq = self._equalizer_enabled() and self._animations_enabled()
+            self._c_eq.setVisible(show_eq)
+            compact_max = int(self.ctx.config.get("sizes", "compact_width", default=290)) if self.ctx else 290
+            visible_parts = 4 if show_eq else 3
+            fixed_width = 4 + 8 * (visible_parts - 1) + 24 + 26 + (22 if show_eq else 0) + 36
+            title_width = self._c_title.fontMetrics().horizontalAdvance(display)
+            minimum_width = max(140, fixed_width + self._c_title.minimumWidth())
+            compact_hint = min(compact_max, max(minimum_width, fixed_width + title_width))
+            old_hint = self._compact.property("compactWidthHint")
+            if old_hint != compact_hint:
+                self._compact.setProperty("compactWidthHint", compact_hint)
+                window = self.ctx.island_window if self.ctx else None
+                if window is not None and hasattr(window, "refresh_compact_width"):
+                    window.refresh_compact_width()
+            elided = elide_text(
+                display,
+                self._c_title.fontMetrics(),
+                max(32, compact_hint - fixed_width),
             )
             self._c_title.setText(elided)
             self._c_title.setToolTip(display)
             self._c_play.setIcon(make_icon("pause" if s.is_playing else "play", fg, 14))
+            self._c_eq.set_levels(self._eq_levels, accent)
 
         if self._expanded is not None:
-            if pix is not None and not pix.isNull():
-                self._e_art.setPixmap(pix)
-            else:
-                self._e_art.setPixmap(make_pixmap("music", muted, 28))
-
+            for button in (
+                self._e_shuffle,
+                self._e_prev,
+                self._e_play,
+                self._e_next,
+                self._e_repeat,
+            ):
+                if button:
+                    button.set_animations_enabled(self._animations_enabled())
+            self._e_seek.set_theme_colors(track_color, accent)
+            self._e_seek.set_glow_enabled(
+                bool(s.is_playing and self._island_visible and self._animations_enabled())
+                and bool(self.ctx.config.get("animation", "active_glow", default=False))
+                if self.ctx
+                else False
+            )
+            art_style = str(self.settings().get("art_style", "square"))
+            self._set_art_tile(self._e_art, image, 64, 32 if art_style == "vinyl" else 12, muted, vinyl=art_style == "vinyl")
+            self._e_eq.set_levels(self._eq_levels, accent)
+            self._e_eq.setVisible(self._equalizer_enabled() and self._animations_enabled())
             self._e_app.setText(s.app_name or "Media")
-            self._e_title.setText(s.title or ("Media Controls" if not self._smtc_available else "Nothing playing"))
-            sub = s.artist
-            if s.album and s.artist:
-                sub = f"{s.artist} · {s.album}"
-            elif s.album:
-                sub = s.album
-            self._e_artist.setText(sub or "Play audio in Spotify, Chrome, VLC, etc.")
+            self._e_app.setToolTip(s.app_id or s.app_name or "Media source")
+            source_icon = self._app_icon_image(s)
+            if source_icon.isNull():
+                self._e_app_icon.hide()
+            else:
+                self._e_app_icon.setPixmap(QPixmap.fromImage(source_icon).scaled(
+                    16,
+                    16,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                ))
+                self._e_app_icon.setToolTip("Source application")
+                self._e_app_icon.show()
+
+            full_title = s.title or ("Media Controls" if not self._smtc_available else "Nothing playing")
+            exp_width = int(self.ctx.config.get("sizes", "expanded_width", default=440)) if self.ctx else 440
+            self._e_title.set_marquee_text(full_title)
+            self._e_title.setToolTip(full_title)
+            second_width = self._e_artist.width() or max(80, exp_width - 64 - 44)
+            sub = choose_artist_album_text(
+                s.artist,
+                s.album,
+                lambda text: self._e_artist.fontMetrics().horizontalAdvance(text),
+                second_width,
+            )
+            line = sub or "Play audio in Spotify, Chrome, VLC, etc."
+            self._e_artist.set_marquee_text(line)
+            self._e_artist.setToolTip(sub)
+            marquee_active = (
+                self._island_visible
+                and self._island_state == "expanded"
+                and self._media_page_visible
+                and self._animations_enabled()
+            )
+            self._e_title.set_active(marquee_active)
+            self._e_artist.set_active(marquee_active)
 
             self._e_play.setIcon(make_icon("pause" if s.is_playing else "play", fg, 16))
             self._e_prev.setIcon(make_icon("prev", fg, 14))
@@ -1017,6 +1931,8 @@ class MediaModule(IslandModule):
             self._e_repeat.setEnabled(s.can_repeat)
             self._e_shuffle.setChecked(bool(s.shuffle))
             self._e_repeat.setChecked(s.repeat_mode in ("TRACK", "LIST"))
+            repeat_label = {"TRACK": "one", "LIST": "all"}.get(s.repeat_mode, "off")
+            self._e_repeat.setToolTip(f"Repeat {repeat_label}")
 
             self._e_seek.setEnabled(s.can_seek)
             self._e_dur_lbl.setText(_format_duration(s.duration_sec))
@@ -1128,11 +2044,19 @@ class MediaModule(IslandModule):
             self._dispatch_control(str(payload.get("action", "")), payload.get("arg"))
 
     def _on_island_state(self, _event: str, state: Any) -> None:
-        self._island_visible = state != "hidden"
+        self._island_state = str(state)
+        self._island_visible = not self._paused and (
+            self._island_state == "compact"
+            or (self._island_state == "expanded" and self._media_page_visible)
+        )
         self._update_tick_timer()
 
     def _on_island_paused(self, _event: str, paused: Any) -> None:
-        self._island_visible = not bool(paused)
+        self._paused = bool(paused)
+        self._island_visible = not self._paused and (
+            self._island_state == "compact"
+            or (self._island_state == "expanded" and self._media_page_visible)
+        )
         self._update_tick_timer()
         if self._ps_proc is not None:
             self._send_ps_cmd({"cmd": "pause" if paused else "resume"})
