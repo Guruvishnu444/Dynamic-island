@@ -6,3 +6,24 @@ edge_island/build/
 edge_island/dist/
 edge_island/logs/
 edge_island/cache/
+
+# Native and cross-platform build output
+**/bin/
+**/obj/
+**/.vs/
+**/publish/
+**/target/
+**/node_modules/
+**/dist/
+**/build/
+**/logs/
+**/cache/
+**/__pycache__/
+*.pyc
+*.pyo
+*.user
+
+# Per-user app data must stay outside version control
+**/clipboard*.json
+**/notes*.json
+**/file_tray.json
