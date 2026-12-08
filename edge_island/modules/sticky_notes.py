@@ -40,6 +40,7 @@ from edge_island.core.module_base import IslandModule, ModuleContext
 from edge_island.core.theme import contrast_text_for
 from edge_island.core.winutil import apply_tool_window_style
 from edge_island.ui.widgets.icons import make_icon
+from edge_island.ui.widgets.scroll import configure_list_scrolling
 
 log = get_logger("modules.sticky_notes")
 
@@ -516,6 +517,7 @@ class StickyNotesModule(IslandModule):
         l_lay.addLayout(top)
 
         self._notes_list = QListWidget()
+        configure_list_scrolling(self._notes_list)
         self._notes_list.itemClicked.connect(self._on_list_item_clicked)
         l_lay.addWidget(self._notes_list, 1)
 
@@ -591,6 +593,7 @@ class StickyNotesModule(IslandModule):
 
         chk_scroll = QScrollArea()
         chk_scroll.setWidgetResizable(True)
+        chk_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._check_container = QWidget()
         self._check_layout = QVBoxLayout(self._check_container)
         self._check_layout.setContentsMargins(2, 2, 2, 2)

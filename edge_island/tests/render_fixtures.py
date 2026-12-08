@@ -447,7 +447,7 @@ def main() -> int:
         return 2
     parser = argparse.ArgumentParser(description="Render synthetic Edge Island page fixtures.")
     parser.add_argument("--render-fixtures", action="store_true")
-    parser.add_argument("--qt-scale", type=float, choices=(0.8, 1.0, 1.3), default=1.0)
+    parser.add_argument("--qt-scale", type=float, choices=(0.8, 1.0, 1.25, 1.3, 1.5, 1.75), default=1.0)
     args = parser.parse_args()
     os.environ["QT_SCALE_FACTOR"] = str(args.qt_scale)
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -459,7 +459,7 @@ def main() -> int:
             QFontDatabase.addApplicationFont(str(font_path))
     local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     shots_root = local / "EdgeIsland" / "shots"
-    shots = shots_root / f"run_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_dpi_{args.qt_scale:.1f}"
+    shots = shots_root / f"run_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_dpi_{args.qt_scale:g}"
     shots.mkdir(parents=True, exist_ok=True)
 
     config = _Config()

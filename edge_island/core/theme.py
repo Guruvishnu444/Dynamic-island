@@ -289,12 +289,13 @@ class ThemeManager(QObject):
         QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
             background-color: {d['surface']};
             color: {d['text_primary']};
-            border: none;
+            border: 1px solid transparent;
             border-radius: 8px;
             padding: 4px 8px;
         }}
         QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
             background-color: {d['background_alt']};
+            border: 1px solid {d['accent']};
         }}
         QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
             background-color: {disabled_bg};
@@ -316,7 +317,8 @@ class ThemeManager(QObject):
         }}
         QListWidget {{
             background-color: transparent;
-            border: none;
+            border: 1px solid transparent;
+            border-radius: 7px;
             outline: none;
         }}
         QListWidget::item {{
@@ -329,6 +331,9 @@ class ThemeManager(QObject):
         QListWidget::item:selected {{
             background-color: {d['surface']};
             color: {d['text_primary']};
+        }}
+        QListWidget:focus {{
+            border-color: {d['accent']};
         }}
         QScrollBar:vertical {{
             width: 6px;
@@ -345,6 +350,22 @@ class ThemeManager(QObject):
         }}
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
             height: 0px;
+        }}
+        QScrollBar:horizontal {{
+            height: 6px;
+            background: transparent;
+            margin: 0 2px;
+        }}
+        QScrollBar::handle:horizontal {{
+            background: {d['border']};
+            border-radius: 3px;
+            min-width: 20px;
+        }}
+        QScrollBar::handle:horizontal:hover {{
+            background: {d['text_secondary']};
+        }}
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+            width: 0px;
         }}
         QSlider::groove:horizontal {{
             height: 5px;

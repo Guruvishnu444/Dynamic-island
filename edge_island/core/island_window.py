@@ -54,9 +54,10 @@ from PySide6.QtWidgets import (
 )
 
 from edge_island.core.activity_manager import Activity, ActivityManager
-from edge_island.core.animator import IslandAnimator
+from edge_island.core.animator import IslandAnimator, refresh_interval_ms
 from edge_island.core.config import ConfigManager
 from edge_island.core.event_bus import EventBus
+from edge_island.core.frame_stats import summarize_frame_intervals
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule
 from edge_island.core.scroll_physics import PagePositionController
@@ -419,6 +420,7 @@ class IslandWindow(QWidget):
         self._page_motion_direction = 1
         self._page_frame_times: list[float] = []
         self._page_motion_timer = QTimer(self)
+        self._page_motion_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._page_motion_timer.setInterval(16)
         self._page_motion_timer.timeout.connect(self._advance_page_motion)
 
@@ -1007,7 +1009,9 @@ class IslandWindow(QWidget):
 
     def _sync_refresh_rate(self, screen: Optional[QScreen]) -> None:
         if screen is not None:
-            self._animator.set_refresh_rate(float(screen.refreshRate()))
+            refresh_hz = float(screen.refreshRate())
+            self._animator.set_refresh_rate(refresh_hz)
+            self._page_motion_timer.setInterval(refresh_interval_ms(refresh_hz))
 
     def _target_geometry(self, state: IslandState) -> tuple[QRectF, float]:
         screen = self._target_screen()
@@ -1666,6 +1670,7 @@ class IslandWindow(QWidget):
     def _handle_expanded_wheel(self, target_widget: QWidget, event: QWheelEvent) -> bool:
         if len(self._page_modules) <= 1:
             return False
+        self._sync_refresh_rate(self._target_screen())
         dx = int(event.angleDelta().x())
         dy = int(event.angleDelta().y())
         pixel = event.pixelDelta()
@@ -1929,18 +1934,17 @@ class IslandWindow(QWidget):
     def _log_page_frame_stats(self) -> None:
         if not self._page_frame_times:
             return
-        values = sorted(self._page_frame_times)
+        summary = summarize_frame_intervals(self._page_frame_times)
         self._page_frame_times.clear()
-
-        def percentile(fraction: float) -> float:
-            return values[min(len(values) - 1, max(0, round((len(values) - 1) * fraction)))]
-
+        if summary is None:
+            return
         log.info(
-            "Page transition frame time: p50=%.2f ms p95=%.2f ms max=%.2f ms (%d frames)",
-            percentile(0.50),
-            percentile(0.95),
-            values[-1],
-            len(values),
+            "Page animation callback interval: p50=%.2f ms p95=%.2f ms p99=%.2f ms worst=%.2f ms (%d samples)",
+            summary.p50_ms,
+            summary.p95_ms,
+            summary.p99_ms,
+            summary.worst_ms,
+            summary.count,
         )
 
     def _collect_page_frame_sample(self, elapsed_ms: float) -> None:

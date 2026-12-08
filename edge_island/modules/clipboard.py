@@ -28,6 +28,7 @@ from edge_island.core.activity_manager import Activity
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
 from edge_island.ui.widgets.icons import make_icon
+from edge_island.ui.widgets.scroll import configure_list_scrolling
 
 log = get_logger("modules.clipboard")
 
@@ -148,6 +149,7 @@ class ClipboardModule(IslandModule):
             root.addLayout(search_row)
 
             self._list = QListWidget()
+            configure_list_scrolling(self._list)
             self._list.setFrameShape(QListWidget.Shape.NoFrame)
             self._list.setSpacing(3)
             root.addWidget(self._list, 1)

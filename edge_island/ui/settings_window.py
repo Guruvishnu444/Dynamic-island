@@ -47,6 +47,7 @@ from edge_island.core.module_loader import ModuleLoader
 from edge_island.core.theme import ThemeManager
 from edge_island.core.winutil import get_app_dir, get_auto_start, get_data_dir, set_auto_start
 from edge_island.ui.widgets.color_button import ColorSwatchButton, PillPreviewWidget
+from edge_island.ui.widgets.scroll import configure_list_scrolling
 
 
 def _startup_command() -> str:
@@ -514,6 +515,7 @@ class SettingsWindow(QWidget):
         mod_lay.addWidget(hint)
 
         self._mod_list = QListWidget()
+        configure_list_scrolling(self._mod_list)
         self._mod_list.setObjectName("ModulesList")
         self._mod_list.setMinimumHeight(180)
         self._mod_list.itemChanged.connect(self._on_mod_item_changed)

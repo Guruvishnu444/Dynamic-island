@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
 from edge_island.ui.widgets.icons import make_icon
+from edge_island.ui.widgets.scroll import configure_list_scrolling
 
 log = get_logger("modules.file_tray")
 
@@ -38,6 +39,7 @@ class _DraggableFileList(QListWidget):
         super().__init__(parent)
         self._drag_start: Optional[QPoint] = None
         self.setAcceptDrops(True)
+        configure_list_scrolling(self)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:

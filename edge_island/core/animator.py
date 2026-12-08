@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Optional
 
@@ -14,6 +15,17 @@ SPRING_PRESETS: dict[str, tuple[float, float]] = {
     "Snappy": (340.0, 28.0),
     "Bouncy": (420.0, 20.0),
 }
+
+
+def refresh_interval_ms(refresh_hz: float) -> int:
+    """Return a bounded timer interval for the current display refresh rate."""
+    try:
+        hz = float(refresh_hz)
+    except (TypeError, ValueError):
+        hz = 60.0
+    if not math.isfinite(hz) or hz <= 10.0 or hz > 360.0:
+        hz = 60.0
+    return max(4, min(33, int(round(1000.0 / hz))))
 
 
 class IslandAnimator(QObject):
@@ -45,10 +57,7 @@ class IslandAnimator(QObject):
         return self._timer.isActive()
 
     def set_refresh_rate(self, hz: float) -> None:
-        if hz <= 10.0 or hz > 360.0:
-            hz = 60.0
-        interval = max(4, min(33, int(round(1000.0 / hz))))
-        self._timer.setInterval(interval)
+        self._timer.setInterval(refresh_interval_ms(hz))
 
     def configure_spring(
         self,

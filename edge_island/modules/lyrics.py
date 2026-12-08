@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
+from edge_island.ui.widgets.scroll import configure_list_scrolling
 
 log = get_logger("modules.lyrics")
 
@@ -131,6 +132,7 @@ class LyricsModule(IslandModule):
             root.addLayout(top)
 
             self._list = QListWidget()
+            configure_list_scrolling(self._list)
             self._list.setWordWrap(True)
             self._list.setFrameShape(QListWidget.Shape.NoFrame)
 

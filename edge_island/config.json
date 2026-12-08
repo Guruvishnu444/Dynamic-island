@@ -42,7 +42,7 @@
     "scroll_invert": false,
     "scroll_wrap": true,
     "remember_last_page": true,
-    "last_page_id": "file_tray",
+    "last_page_id": "system_stats",
     "scroll_smoothing": 0.55,
     "snap_strength": 0.5,
     "auto_hide_fullscreen": true,
