@@ -30,6 +30,15 @@ def _png(image: QImage) -> bytes:
     return bytes(data)
 
 
+def _jpeg(image: QImage) -> bytes:
+    data = QByteArray()
+    buffer = QBuffer(data)
+    assert buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    assert image.save(buffer, "JPEG", 82)
+    buffer.close()
+    return bytes(data)
+
+
 def test_thumbnail_validation_rejects_tiny_transparent_and_app_icon() -> None:
     tiny = QImage(64, 64, QImage.Format.Format_RGB32)
     tiny.fill(QColor("red"))
@@ -40,8 +49,14 @@ def test_thumbnail_validation_rejects_tiny_transparent_and_app_icon() -> None:
     assert validate_thumbnail(_png(transparent)).reason == "fully-transparent"
 
     icon = QImage(128, 128, QImage.Format.Format_RGB32)
-    icon.fill(QColor("#3654aa"))
+    for y in range(icon.height()):
+        for x in range(icon.width()):
+            icon.setPixelColor(x, y, QColor(20 + x, 30 + y, 150 + x // 2))
     assert validate_thumbnail(_png(icon), app_icon=icon).reason == "source-app-icon"
+
+    # Browser icons can be re-encoded or returned at a slightly different
+    # resolution, so a close pixel match must be rejected too.
+    assert validate_thumbnail(_jpeg(icon), app_icon=icon).reason == "source-app-icon"
 
 
 def test_thumbnail_validation_accepts_valid_cover() -> None:
@@ -69,6 +84,9 @@ def test_artwork_cache_is_lru_and_uses_app_and_track_metadata() -> None:
     assert cache.get(second) is None
     assert cache.get(first) is not None
     assert len(cache) == 2
+    cache.discard(first)
+    assert cache.get(first) is None
+    assert len(cache) == 1
 
 
 def test_artist_match_marquee_elide_and_bar_easing() -> None:

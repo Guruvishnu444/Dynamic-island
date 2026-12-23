@@ -6,27 +6,28 @@ from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import QObject, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from edge_island.core.logger import get_logger
+from edge_island.core.theme import THEME_COLORS, qcolor_from_hex
 
 log = get_logger("tray")
 
 
-def _create_tray_icon(accent_hex: str = "#5B8CFF") -> QIcon:
+def _create_tray_icon() -> QIcon:
     """Render a crisp 32x32 Dynamic Island pill icon procedurally."""
     pix = QPixmap(32, 32)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    p.setBrush(QColor("#11151E"))
-    p.setPen(QColor(accent_hex))
+    p.setBrush(qcolor_from_hex(THEME_COLORS["background"]))
+    p.setPen(qcolor_from_hex(THEME_COLORS["divider"]))
     p.drawRoundedRect(2, 9, 28, 14, 7, 7)
-    p.setBrush(QColor(accent_hex))
+    p.setBrush(qcolor_from_hex(THEME_COLORS["text_secondary"]))
     p.setPen(Qt.PenStyle.NoPen)
     p.drawEllipse(7, 13, 6, 6)
-    p.setBrush(QColor("#F4F6FB"))
+    p.setBrush(qcolor_from_hex(THEME_COLORS["text_primary"]))
     p.drawRoundedRect(16, 14, 9, 4, 2, 2)
     p.end()
     return QIcon(pix)
@@ -92,4 +93,4 @@ class TrayManager(QObject):
         try:
             os.startfile(str(path))
         except Exception:
-            log.warning("Could not open folder %s", path)
+            log.warning("Could not open configured data folder")

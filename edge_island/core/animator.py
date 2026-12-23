@@ -43,6 +43,7 @@ class IslandAnimator(QObject):
 
         self._stiffness = 340.0
         self._damping = 28.0
+        self._active_spring = (self._stiffness, self._damping)
         self._speed = 1.0
         self._throttling_disabled = False
 
@@ -51,13 +52,17 @@ class IslandAnimator(QObject):
         self._target = [0.0, 0.0, 0.0, 0.0, 18.0, 1.0]
         self._has_state = False
         self._last_mono = 0.0
+        self._timed_from: list[float] | None = None
+        self._duration = 0.0
 
     @property
     def is_running(self) -> bool:
         return self._timer.isActive()
 
     def set_refresh_rate(self, hz: float) -> None:
-        self._timer.setInterval(refresh_interval_ms(hz))
+        interval = refresh_interval_ms(hz)
+        if self._timer.interval() != interval:
+            self._timer.setInterval(interval)
 
     def configure_spring(
         self,
@@ -87,8 +92,7 @@ class IslandAnimator(QObject):
 
     def snap(self, rect: QRectF, radius: float, opacity: float = 1.0) -> None:
         """Immediately jump to target geometry without animating."""
-        self._timer.stop()
-        self._set_throttling(False)
+        self.stop()
         vals = [
             float(rect.x()),
             float(rect.y()),
@@ -110,8 +114,10 @@ class IslandAnimator(QObject):
         opacity: float = 1.0,
         stiffness_override: Optional[float] = None,
         damping_override: Optional[float] = None,
+        *,
+        duration_ms: int = 0,
     ) -> None:
-        """Animate from current state toward target using spring physics."""
+        """Use the configured spring, or a timed ease-out for short transitions."""
         if not self._has_state:
             self.snap(rect, radius, opacity)
             return
@@ -136,31 +142,53 @@ class IslandAnimator(QObject):
             self.snap(rect, radius, opacity)
             return
 
-        if stiffness_override is not None:
-            self._stiffness = float(stiffness_override)
-        if damping_override is not None:
-            self._damping = float(damping_override)
+        # Overrides belong to this transition, even if it is interrupted.
+        self._active_spring = (
+            self._stiffness if stiffness_override is None else float(stiffness_override),
+            self._damping if damping_override is None else float(damping_override),
+        )
 
         self._target = tgt
-        self._last_mono = time.monotonic()
-        self._set_throttling(True)
+        if duration_ms > 0:
+            self._timed_from = self._cur.copy()
+            self._duration = duration_ms / (1000.0 * self._speed)
+            self._last_mono = time.monotonic()
+            self._vel = [0.0] * 6
+        elif self._timed_from is not None:
+            self._timed_from = None
+            self._last_mono = time.monotonic()
         if not self._timer.isActive():
+            self._last_mono = time.monotonic()
+            self._set_throttling(True)
             self._timer.start()
 
     def stop(self) -> None:
         self._timer.stop()
+        self._timed_from = None
         self._set_throttling(False)
 
     def _step(self) -> None:
         now = time.monotonic()
+        if self._timed_from is not None:
+            # Derive every frame from elapsed time so a busy event loop cannot
+            # stretch a short exit into a long tail of subpixel spring updates.
+            remaining = max(0.0, 1.0 - (now - self._last_mono) / self._duration)
+            weight = remaining * remaining
+            self._cur = [end + (start - end) * weight for start, end in zip(self._timed_from, self._target)]
+            if remaining == 0.0:
+                self.stop()
+            self.frame_updated.emit(QRectF(*self._cur[:4]), self._cur[4], self._cur[5])
+            if remaining == 0.0:
+                self.finished.emit()
+            return
+
         dt = min(0.05, max(0.001, now - self._last_mono)) * self._speed
         self._last_mono = now
 
         # Sub-step spring integration for unconditional stability across refresh rates
         substeps = max(1, int(dt / 0.004) + 1)
         h = dt / substeps
-        k = self._stiffness
-        c = self._damping
+        k, c = self._active_spring
 
         for _ in range(substeps):
             for i in range(6):

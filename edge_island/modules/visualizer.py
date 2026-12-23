@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QWidget
 
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
@@ -73,9 +73,6 @@ class VisualizerModule(IslandModule):
         self._disabled_reason: str = ""
 
         self._compact_canvas: Optional[_BarsCanvas] = None
-        self._expanded: Optional[QWidget] = None
-        self._exp_canvas: Optional[_BarsCanvas] = None
-        self._status_lbl: Optional[QLabel] = None
 
     def status_reason(self) -> str:
         if self._disabled_reason:
@@ -113,36 +110,6 @@ class VisualizerModule(IslandModule):
                 self._compact_canvas.set_color(self.ctx.theme.color("accent"))
         return self._compact_canvas
 
-    def expanded_view(self) -> Optional[QWidget]:
-        if self._expanded is None:
-            w = QWidget()
-            lay = QVBoxLayout(w)
-            lay.setContentsMargins(4, 4, 4, 4)
-            lay.setSpacing(8)
-
-            top = QHBoxLayout()
-            self._status_lbl = QLabel("WASAPI Loopback · Auto-paused when silent")
-            self._status_lbl.setProperty("muted", True)
-            toggle_btn = QPushButton("Force Test")
-            toggle_btn.setFixedHeight(22)
-            toggle_btn.setCheckable(True)
-            toggle_btn.toggled.connect(self._on_force_toggled)
-            top.addWidget(self._status_lbl, 1)
-            top.addWidget(toggle_btn)
-            lay.addLayout(top)
-
-            self._exp_canvas = _BarsCanvas(self._bar_count)
-            self._exp_canvas.setMinimumHeight(90)
-            if self.ctx:
-                self._exp_canvas.set_color(self.ctx.theme.color("accent"))
-            lay.addWidget(self._exp_canvas, 1)
-            self._expanded = w
-        return self._expanded
-
-    def _on_force_toggled(self, checked: bool) -> None:
-        self._is_playing = checked
-        self._sync_capture()
-
     def _on_media_updated(self, _event: str, snap: Any) -> None:
         self._is_playing = bool(getattr(snap, "is_playing", False))
         self._sync_capture()
@@ -159,28 +126,20 @@ class VisualizerModule(IslandModule):
         color = self.ctx.theme.color("accent") if self.ctx else QColor()
         if self._compact_canvas:
             self._compact_canvas.set_color(color)
-        if self._exp_canvas:
-            self._exp_canvas.set_color(color)
 
     def _sync_capture(self) -> None:
         if self._disabled_reason:
             self._stop_capture()
             self._render_timer.stop()
-            if self._status_lbl:
-                self._status_lbl.setText(self._disabled_reason)
             return
         active = self._is_playing and self._visible
         if active:
             self._start_capture()
             if not self._render_timer.isActive():
                 self._render_timer.start()
-            if self._status_lbl:
-                self._status_lbl.setText("WASAPI Loopback · Active")
         else:
             self._stop_capture()
             self._render_timer.stop()
-            if self._status_lbl:
-                self._status_lbl.setText("WASAPI Loopback · Paused (no active playback)")
 
     def _start_capture(self) -> None:
         if self._disabled_reason or (self._thread is not None and self._thread.is_alive()):
@@ -261,7 +220,5 @@ class VisualizerModule(IslandModule):
 
         if self._compact_canvas and self._compact_canvas.isVisible():
             self._compact_canvas.set_levels(self._levels)
-        if self._exp_canvas and self._exp_canvas.isVisible():
-            self._exp_canvas.set_levels(self._levels)
         if self.ctx and self._is_playing and self._visible:
             self.ctx.event_bus.emit("visualizer_levels", self._levels[:5])

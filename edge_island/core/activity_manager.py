@@ -11,9 +11,6 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QWidget
 
 from edge_island.core.event_bus import EventBus
-from edge_island.core.logger import get_logger
-
-log = get_logger("activity")
 
 
 @dataclass
@@ -92,6 +89,13 @@ class ActivityManager(QObject):
             self._activities.pop(k, None)
         self._reschedule_timer()
         self._recompute_current(force_emit=True)
+
+    def stop(self) -> None:
+        """Stop expiry scheduling and release activities during app shutdown."""
+        self._expiry_timer.stop()
+        self._activities.clear()
+        self._current_id = None
+        self.active_changed.emit(None)
 
     def _prune_expired(self) -> None:
         now = time.monotonic()

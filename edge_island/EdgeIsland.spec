@@ -1,27 +1,35 @@
-# -*- mode: python ; coding: utf-8 -*-
+# build.py copies editable themes and plug-ins alongside the executable.
+from pathlib import Path
 
+EDGE_DIR = Path(SPECPATH).resolve()
+PROJECT_ROOT = EDGE_DIR.parent
+MODULE_IDS = [
+    "media", "sticky_notes", "system_stats", "timer", "calendar", "lyrics", "visualizer",
+    "clipboard", "file_tray", "notifications", "weather", "mascot",
+]
 
 a = Analysis(
-    ["D:/vishnu's  website files/Edge Island/edge_island/main.py"],
-    pathex=["D:/vishnu's  website files/Edge Island"],
+    [str(EDGE_DIR / "main.py")],
+    pathex=[str(PROJECT_ROOT)],
     binaries=[],
-    datas=[("D:/vishnu's  website files/Edge Island/edge_island/themes", 'themes')],
-    hiddenimports=['edge_island.modules.media', 'edge_island.modules.sticky_notes', 'edge_island.modules.system_stats', 'edge_island.modules.timer', 'edge_island.modules.lyrics', 'edge_island.modules.visualizer', 'edge_island.modules.clipboard', 'edge_island.modules.file_tray', 'edge_island.modules.notifications', 'edge_island.modules.weather', 'edge_island.modules.mascot'],
+    hiddenimports=[f"edge_island.modules.{module_id}" for module_id in MODULE_IDS],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['PySide6.QtWebEngineCore', 'PySide6.QtWebEngineWidgets', 'PySide6.QtWebEngineQuick', 'PySide6.QtPdf', 'PySide6.QtPdfWidgets'],
+    excludes=[
+        "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
+        "PySide6.QtPdf", "PySide6.QtPdfWidgets",
+    ],
     noarchive=False,
     optimize=0,
 )
 pyz = PYZ(a.pure)
-
 exe = EXE(
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
-    name='EdgeIsland',
+    name="EdgeIsland",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -40,5 +48,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='EdgeIsland',
+    name="EdgeIsland",
 )

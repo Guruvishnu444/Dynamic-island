@@ -57,8 +57,6 @@ class NotificationsModule(IslandModule):
         self._thread: Optional[threading.Thread] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._stop_event: Optional[asyncio.Event] = None
-        self._listener = None
-        self._token = None
         self._seen_ids: set[int] = set()
         self._items: list[MirroredNotification] = []
         self._status_text: str = "Initializing..."
@@ -160,7 +158,6 @@ class NotificationsModule(IslandModule):
             self._signals.status_changed.emit(msg)
             return
 
-        self._listener = listener
         self._signals.status_changed.emit("Listening for Windows toast notifications")
 
         # Seed existing IDs without spamming HUD for old notifications
@@ -173,17 +170,7 @@ class NotificationsModule(IslandModule):
 
         loop = asyncio.get_running_loop()
 
-        def _on_changed(_sender, args) -> None:
-            uid = int(args.user_notification_id)
-            if args.change_kind == UserNotificationChangedKind.REMOVED:
-                loop.call_soon_threadsafe(lambda: self._signals.removed.emit(uid))
-                return
-            try:
-                notif = listener.get_notification(uid)
-            except Exception:
-                return
-            if notif is None:
-                return
+        def _mirror(notif, uid: int) -> MirroredNotification:
             app_name = (
                 notif.app_info.display_info.display_name
                 if notif.app_info and notif.app_info.display_info
@@ -196,20 +183,28 @@ class NotificationsModule(IslandModule):
             )
             texts = [t.text for t in binding.get_text_elements() if t.text] if binding else []
             title = texts[0] if texts else app_name
-            body = " — ".join(texts[1:]) if len(texts) > 1 else ""
-            item = MirroredNotification(uid=uid, app_name=app_name, title=title, body=body)
-            loop.call_soon_threadsafe(lambda: self._signals.arrived.emit(item))
+            return MirroredNotification(uid, app_name, title, " — ".join(texts[1:]))
 
+        def _on_changed(_sender, args) -> None:
+            uid = int(args.user_notification_id)
+            if args.change_kind == UserNotificationChangedKind.REMOVED:
+                loop.call_soon_threadsafe(self._signals.removed.emit, uid)
+                return
+            try:
+                notif = listener.get_notification(uid)
+            except Exception:
+                return
+            if notif is not None:
+                loop.call_soon_threadsafe(self._signals.arrived.emit, _mirror(notif, uid))
+
+        assert self._stop_event is not None
         try:
-            self._token = listener.add_notification_changed(_on_changed)
-            assert self._stop_event is not None
-            await self._stop_event.wait()
+            token = listener.add_notification_changed(_on_changed)
         except OSError as exc:
             # Unpackaged Win32 apps often receive ERROR_NOT_FOUND (-2147023728) on push event registration;
             # fall back to lightweight async toast polling.
             log.info("Notification push event unavailable (%s); using 3s async toast fallback", exc)
             self._signals.status_changed.emit("Listening (3s toast sync fallback for unpackaged app)")
-            assert self._stop_event is not None
             while not self._stop_event.is_set():
                 try:
                     current = await listener.get_notifications_async(NotificationKinds.TOAST)
@@ -218,21 +213,7 @@ class NotificationsModule(IslandModule):
                         uid = int(notif.id)
                         current_ids.add(uid)
                         if uid not in self._seen_ids:
-                            app_name = (
-                                notif.app_info.display_info.display_name
-                                if notif.app_info and notif.app_info.display_info
-                                else "App"
-                            )
-                            binding = (
-                                notif.notification.visual.get_binding(KnownNotificationBindings.toast_generic)
-                                if notif.notification and notif.notification.visual
-                                else None
-                            )
-                            texts = [t.text for t in binding.get_text_elements() if t.text] if binding else []
-                            title = texts[0] if texts else app_name
-                            body = " — ".join(texts[1:]) if len(texts) > 1 else ""
-                            item = MirroredNotification(uid=uid, app_name=app_name, title=title, body=body)
-                            self._signals.arrived.emit(item)
+                            self._signals.arrived.emit(_mirror(notif, uid))
                     # Prune removed
                     for existing_item in list(self._items):
                         if existing_item.uid not in current_ids:
@@ -243,13 +224,14 @@ class NotificationsModule(IslandModule):
                     await asyncio.wait_for(self._stop_event.wait(), timeout=3.0)
                 except asyncio.TimeoutError:
                     pass
-
-        if self._token is not None:
+        else:
             try:
-                listener.remove_notification_changed(self._token)
-            except Exception:
-                pass
-            self._token = None
+                await self._stop_event.wait()
+            finally:
+                try:
+                    listener.remove_notification_changed(token)
+                except Exception:
+                    log.debug("Notification listener already closed", exc_info=True)
 
     def _on_status_changed(self, text: str) -> None:
         self._status_text = text

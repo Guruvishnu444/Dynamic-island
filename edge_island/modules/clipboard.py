@@ -27,8 +27,10 @@ from PySide6.QtWidgets import (
 from edge_island.core.activity_manager import Activity
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
-from edge_island.ui.widgets.icons import make_icon
-from edge_island.ui.widgets.scroll import configure_list_scrolling
+from edge_island.core.theme import THEME_COLORS
+from edge_island.core.persistence import atomic_write_text
+from edge_island.ui.widgets.icons import make_icon, make_pixmap
+from edge_island.ui.widgets.scroll import RowLabel, add_empty_message, configure_list_scrolling
 
 log = get_logger("modules.clipboard")
 
@@ -126,7 +128,9 @@ class ClipboardModule(IslandModule):
                 ("pinned", "Pinned"),
             ):
                 b = QPushButton(label)
-                b.setFixedHeight(22)
+                b.setFixedHeight(25)
+                b.setProperty("small", True)
+                b.setCursor(Qt.CursorShape.PointingHandCursor)
                 b.setCheckable(True)
                 b.setChecked(tab_id == self._active_tab)
                 b.clicked.connect(lambda _=False, t=tab_id: self._select_tab(t))
@@ -136,10 +140,13 @@ class ClipboardModule(IslandModule):
 
             search_row = QHBoxLayout()
             self._search_box = QLineEdit()
+            self._search_box.setClearButtonEnabled(True)
             self._search_box.setPlaceholderText("Search clipboard...")
             self._search_box.textChanged.connect(self._on_search_changed)
 
             clear_btn = QPushButton("Clear")
+            self._clear_btn = clear_btn
+            clear_btn.setProperty("destructive", True)
             clear_btn.setFixedHeight(24)
             clear_btn.setToolTip("Clear unpinned items")
             clear_btn.clicked.connect(self._clear_unpinned)
@@ -149,9 +156,11 @@ class ClipboardModule(IslandModule):
             root.addLayout(search_row)
 
             self._list = QListWidget()
+            self._list.setProperty("embeddedRows", True)
             configure_list_scrolling(self._list)
+            self._empty_hint = add_empty_message(self._list, self)
             self._list.setFrameShape(QListWidget.Shape.NoFrame)
-            self._list.setSpacing(3)
+            self._list.setSpacing(1)
             root.addWidget(self._list, 1)
 
             self._expanded = w
@@ -202,7 +211,8 @@ class ClipboardModule(IslandModule):
 
         if self.settings().get("show_toast", True) and self.ctx:
             dur = int(self.ctx.config.get("activities", "clipboard_duration_ms", default=2200))
-            preview = "Image copied" if entry.kind == "image" else entry.text.replace("\n", " ")[:40]
+            # Clipboard contents may be secrets. Keep copied values out of the UI toast.
+            preview = {"image": "Image copied", "url": "Link copied"}.get(entry.kind, "Text copied")
             self.ctx.activity_manager.push(
                 Activity(
                     id="clipboard_toast",
@@ -256,11 +266,7 @@ class ClipboardModule(IslandModule):
         keep_unpinned = max(0, max_items - len(pinned))
         dropped = unpinned[keep_unpinned:]
         for d in dropped:
-            if d.image_path:
-                try:
-                    Path(d.image_path).unlink(missing_ok=True)
-                except Exception:
-                    pass
+            self._delete_image(d.image_path)
         self._entries = sorted(
             pinned + unpinned[:keep_unpinned],
             key=lambda e: (not e.pinned, -e.created_at),
@@ -291,16 +297,24 @@ class ClipboardModule(IslandModule):
                 continue
             filtered.append(entry)
 
+        self._clear_btn.setEnabled(any(not entry.pinned for entry in self._entries))
+        self._empty_hint.setVisible(not filtered)
         if not filtered:
-            empty = QListWidgetItem("No matching clipboard items.")
-            self._list.addItem(empty)
+            if self._search_query:
+                self._empty_hint.set_message("No matches", "Try a different search or filter")
+            elif self._active_tab == "pinned":
+                self._empty_hint.set_message("No pinned items", "Pin a clip to keep it here")
+            else:
+                self._empty_hint.set_message("No clips yet", "Copy text, a link or an image to get started")
             return
 
+        palette = self.ctx.theme.page_data(self.id) if self.ctx else THEME_COLORS
+        fg, accent = palette["text_primary"], palette["accent"]
         for entry in filtered[:50]:
             item = QListWidgetItem()
             row = QWidget()
             rlay = QHBoxLayout(row)
-            rlay.setContentsMargins(4, 2, 4, 2)
+            rlay.setContentsMargins(6, 3, 6, 3)
             rlay.setSpacing(6)
 
             if entry.kind == "image":
@@ -318,34 +332,37 @@ class ClipboardModule(IslandModule):
                         )
                     )
                     rlay.addWidget(thumb)
+            else:
+                symbol = QLabel()
+                symbol.setPixmap(make_pixmap("globe" if entry.kind == "url" else "clipboard", accent, 16))
+                rlay.addWidget(symbol)
 
-            preview = entry.text.replace("\n", " ")[:48]
-            lbl = QLabel(preview)
+            preview = entry.text.replace("\n", " ")[:500]
+            lbl = RowLabel(preview)
             lbl.setToolTip(entry.text[:500])
             rlay.addWidget(lbl, 1)
 
-            fg = str(self.ctx.theme.data.get("text_primary", "#F4F6FB")) if self.ctx else "#F4F6FB"
-            accent = str(self.ctx.theme.data.get("accent", "#5B8CFF")) if self.ctx else "#5B8CFF"
-
             copy_b = QPushButton("Copy")
-            copy_b.setFixedSize(46, 22)
+            copy_b.setFixedSize(50, 24)
             copy_b.clicked.connect(lambda _=False, e=entry: self._copy_entry(e))
 
             pin_b = QPushButton("")
-            pin_b.setFixedSize(26, 22)
-            pin_b.setIcon(make_icon("pin_filled" if entry.pinned else "pin", accent if entry.pinned else fg, 13))
+            pin_b.setFixedSize(26, 24)
+            pin_b.setIcon(make_icon("pin_filled" if entry.pinned else "pin", accent if entry.pinned else fg, 14))
             pin_b.setToolTip("Unpin item" if entry.pinned else "Pin item")
             pin_b.clicked.connect(lambda _=False, e=entry: self._toggle_pin(e))
 
             del_b = QPushButton("")
-            del_b.setFixedSize(24, 22)
+            del_b.setFixedSize(24, 24)
+            del_b.setProperty("destructive", True)
             del_b.setIcon(make_icon("close", fg, 12))
             del_b.setToolTip("Delete item")
             del_b.clicked.connect(lambda _=False, e=entry: self._delete_entry(e))
 
-            rlay.addWidget(copy_b)
-            rlay.addWidget(pin_b)
-            rlay.addWidget(del_b)
+            for button in (copy_b, pin_b, del_b):
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.setAccessibleName(button.toolTip() or button.text())
+                rlay.addWidget(button)
 
             item.setSizeHint(row.sizeHint())
             self._list.addItem(item)
@@ -375,22 +392,14 @@ class ClipboardModule(IslandModule):
     def _delete_entry(self, entry: ClipEntry) -> None:
         if entry in self._entries:
             self._entries.remove(entry)
-        if entry.image_path:
-            try:
-                Path(entry.image_path).unlink(missing_ok=True)
-            except Exception:
-                pass
+        self._delete_image(entry.image_path)
         self._save_history()
         self._refresh_list()
 
     def _clear_unpinned(self) -> None:
         for e in list(self._entries):
             if not e.pinned:
-                if e.image_path:
-                    try:
-                        Path(e.image_path).unlink(missing_ok=True)
-                    except Exception:
-                        pass
+                self._delete_image(e.image_path)
                 self._entries.remove(e)
         self._save_history()
         self._refresh_list()
@@ -399,14 +408,33 @@ class ClipboardModule(IslandModule):
         if not self._persist_enabled() or self._history_file is None or not self._history_file.exists():
             return
         try:
+            if self._history_file.stat().st_size > 10_000_000:
+                raise ValueError("clipboard history exceeds the 10 MB limit")
             raw = json.loads(self._history_file.read_text(encoding="utf-8"))
             if isinstance(raw, list):
-                valid_fields = {"id", "kind", "text", "image_path", "pinned", "created_at"}
-                self._entries = [
-                    ClipEntry(**{k: v for k, v in item.items() if k in valid_fields})
-                    for item in raw
-                    if isinstance(item, dict)
-                ]
+                entries: list[ClipEntry] = []
+                for item in raw[:500]:
+                    if not isinstance(item, dict) or item.get("kind") not in ("text", "url", "image"):
+                        continue
+                    text = item.get("text", "")
+                    eid = item.get("id", "")
+                    if not isinstance(text, str) or not isinstance(eid, str) or len(eid) > 64:
+                        continue
+                    image_path = item.get("image_path", "")
+                    if not isinstance(image_path, str) or not self._is_owned_image(image_path):
+                        image_path = ""
+                    created = item.get("created_at", time.time())
+                    if isinstance(created, bool) or not isinstance(created, (int, float)):
+                        created = time.time()
+                    entries.append(ClipEntry(
+                        id=eid,
+                        kind=item["kind"],
+                        text=text[:20000],
+                        image_path=image_path,
+                        pinned=bool(item.get("pinned", False)),
+                        created_at=float(created),
+                    ))
+                self._entries = entries
         except Exception:
             log.debug("Failed loading clipboard history", exc_info=True)
 
@@ -426,9 +454,24 @@ class ClipboardModule(IslandModule):
                 }
                 for e in self._entries
             ]
-            self._history_file.write_text(
-                json.dumps(serialized, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            atomic_write_text(self._history_file, json.dumps(serialized, ensure_ascii=False))
         except Exception:
             log.debug("Failed saving clipboard history", exc_info=True)
+
+    def _is_owned_image(self, image_path: str) -> bool:
+        if self._img_dir is None or not image_path:
+            return False
+        try:
+            candidate = Path(image_path).resolve()
+            root = self._img_dir.resolve()
+            return candidate.parent == root and candidate.suffix.lower() in (".png", ".jpg")
+        except (OSError, RuntimeError):
+            return False
+
+    def _delete_image(self, image_path: str) -> None:
+        if not self._is_owned_image(image_path):
+            return
+        try:
+            Path(image_path).unlink(missing_ok=True)
+        except OSError:
+            pass

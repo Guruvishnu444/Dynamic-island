@@ -141,14 +141,62 @@ def apply_tool_window_style(hwnd: int, no_activate: bool = False) -> None:
         log.debug("Failed to apply WS_EX_TOOLWINDOW to hwnd=%s", hwnd, exc_info=True)
 
 
+def restore_covered_edge(hwnd: int) -> bool:
+    """Raise only our idle window, without activation, if the foreground app covers it."""
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    foreground = user32.GetForegroundWindow()
+    if not foreground or foreground == hwnd:
+        return False
+    rect = wintypes.RECT()
+    if not user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
+        return False
+    center = wintypes.POINT((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
+    user32.WindowFromPoint.restype = wintypes.HWND
+    hit = user32.WindowFromPoint(center)
+    if not hit or hit == hwnd:
+        return False
+    user32.GetAncestor.restype = wintypes.HWND
+    if user32.GetAncestor(wintypes.HWND(hit), 2) != foreground:  # GA_ROOT
+        return False
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(wintypes.HWND(foreground), ctypes.byref(pid))
+    if not pid.value or pid.value == os.getpid():
+        return False
+    topmost = wintypes.HWND(-1)
+    return bool(user32.SetWindowPos(
+        wintypes.HWND(hwnd), topmost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+    ))
+
+
+def clear_system_backdrop(hwnd: int) -> bool:
+    """Keep DWM from painting a rectangular backdrop behind the alpha-shaped island."""
+    if sys.platform != "win32" or not hwnd:
+        return False
+    try:
+        dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+        fn = dwmapi.DwmSetWindowAttribute
+        fn.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        fn.restype = ctypes.c_long
+        backdrop_type = wintypes.DWORD(1)  # DWMSBT_NONE; the Qt surface supplies its translucent fill.
+        result = fn(
+            wintypes.HWND(hwnd),
+            wintypes.DWORD(38),  # DWMWA_SYSTEMBACKDROP_TYPE
+            ctypes.byref(backdrop_type),
+            ctypes.sizeof(backdrop_type),
+        )
+        if result == 0:
+            return True
+        log.debug("Could not clear rectangular system backdrop (HRESULT=0x%08X)", result & 0xFFFFFFFF)
+    except Exception:
+        log.debug("Could not clear system backdrop; using the painted surface", exc_info=True)
+    return False
+
+
 # QUNS_* constants from shellapi.h
-QUNS_NOT_PRESENT = 1
 QUNS_BUSY = 2
 QUNS_RUNNING_D3D_FULL_SCREEN = 3
 QUNS_PRESENTATION_MODE = 4
 QUNS_ACCEPTS_NOTIFICATIONS = 5
-QUNS_QUIET_TIME = 6
-QUNS_APP = 7
 
 
 def query_user_notification_state() -> int:
@@ -164,6 +212,24 @@ def query_user_notification_state() -> int:
     except Exception:
         log.debug("SHQueryUserNotificationState failed", exc_info=True)
     return QUNS_ACCEPTS_NOTIFICATIONS
+
+
+def query_dnd_state() -> Optional[bool]:
+    """Return Windows 11 notification restriction state, or None if unavailable.
+
+    ToastNotificationMode is separate from SHQueryUserNotificationState. Values
+    1 (priority only) and 2 (alarms only) represent restricted notification modes.
+    """
+    try:
+        from winrt.windows.ui.notifications import ToastNotificationManager
+
+        manager = ToastNotificationManager.get_default()
+        mode = int(manager.notification_mode)
+        if mode in (0, 1, 2):
+            return mode != 0
+    except Exception:
+        log.debug("Windows notification mode query unavailable", exc_info=True)
+    return None
 
 
 def get_foreground_process_name() -> str:

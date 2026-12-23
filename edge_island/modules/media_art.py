@@ -47,7 +47,27 @@ def images_identical(first: QImage, second: QImage) -> bool:
     aspect = Qt.AspectRatioMode.IgnoreAspectRatio
     target = first.scaled(32, 32, aspect, mode)
     candidate = second.scaled(32, 32, aspect, mode)
-    return _rgba_bytes(target) == _rgba_bytes(candidate)
+    target_bytes = _rgba_bytes(target)
+    candidate_bytes = _rgba_bytes(candidate)
+    if target_bytes == candidate_bytes:
+        return True
+
+    # SMTC can re-encode an app icon or return it at a different resolution.
+    # Compare normalized RGB pixels with a small tolerance for scaling/compression
+    # while requiring the whole image to match closely to avoid rejecting covers.
+    pixel_count = 32 * 32
+    total_error = 0
+    close_pixels = 0
+    for offset in range(0, len(target_bytes), 4):
+        pixel_error = sum(
+            abs(target_bytes[offset + channel] - candidate_bytes[offset + channel])
+            for channel in range(3)
+        )
+        total_error += pixel_error
+        if pixel_error <= 54:
+            close_pixels += 1
+    mean_error = total_error / (pixel_count * 3)
+    return mean_error <= 9.0 and close_pixels / pixel_count >= 0.94
 
 
 def validate_thumbnail(
@@ -114,6 +134,10 @@ class ArtworkMemoryCache:
         self._items.move_to_end(key)
         while len(self._items) > self.capacity:
             self._items.popitem(last=False)
+
+    def discard(self, key: ArtworkKey) -> None:
+        """Remove an entry that was later identified as a source-app icon."""
+        self._items.pop(key, None)
 
     def __len__(self) -> int:
         return len(self._items)

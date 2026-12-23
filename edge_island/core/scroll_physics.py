@@ -80,15 +80,17 @@ class PagePositionController:
         if not direction or not notches:
             return
         self.gesture_active = False
-        self.velocity = 0.0
         step = 1 if direction > 0 else -1
-        requested = self.target + step * abs(int(notches))
-        limit = self.position + step * MAX_QUEUED_WHEEL_PAGES
+        # Keep destinations on page boundaries even when input arrives mid-frame.
+        requested = round(self.target) + step * abs(int(notches))
+        limit = round(self.position) + step * MAX_QUEUED_WHEEL_PAGES
         if step > 0:
             requested = min(requested, limit)
         else:
             requested = max(requested, limit)
         self.target = self._bound_target(requested, wrap)
+        if self.velocity * (self.target - self.position) <= 0:
+            self.velocity = 0.0
         self.last_input_at = now
         self.momentum.mark_switched()
 
@@ -98,7 +100,7 @@ class PagePositionController:
         self.gesture_start = round(self.position)
         self.target = self.position
         self.velocity = 0.0
-        self._last_sample_at = now
+        self._last_sample_at = None
         self.last_input_at = now
 
     def touch_delta(self, delta_pages: float, now: float, wrap: bool) -> bool:
@@ -108,7 +110,8 @@ class PagePositionController:
         if not self.gesture_active:
             self.begin_touch(now)
 
-        raw_position = self.position + float(delta_pages)
+        previous = self.position
+        raw_position = previous + float(delta_pages)
         low = self.gesture_start - 1.0
         high = self.gesture_start + 1.0
         if not wrap:
@@ -116,12 +119,10 @@ class PagePositionController:
             high = min(float(self.page_count - 1), high)
         self.position = _clamp(raw_position, low, high)
 
-        if not wrap:
-            self.position = _clamp(self.position, 0.0, float(self.page_count - 1))
-
         if self._last_sample_at is not None:
-            dt = max(0.001, now - self._last_sample_at)
-            self.velocity = (self.position - raw_position + float(delta_pages)) / dt
+            dt = max(0.004, now - self._last_sample_at)
+            sample = _clamp((self.position - previous) / dt, -8.0, 8.0)
+            self.velocity += (sample - self.velocity) * (1.0 - math.exp(-dt / 0.024))
         self._last_sample_at = now
         self.target = self.position
         self.last_input_at = now
@@ -131,14 +132,17 @@ class PagePositionController:
         """Settle one touch gesture, using displacement and recent velocity."""
         origin = round(self.gesture_start)
         displacement = self.position - origin
+        self.velocity *= _clamp(1.0 - (now - self.last_input_at) / TOUCH_IDLE_SECONDS, 0.0, 1.0)
         projected = displacement + self.velocity * TOUCH_IDLE_SECONDS * _clamp(snap_strength, 0.0, 1.0)
-        if abs(displacement) >= TOUCH_SNAP_FRACTION or abs(projected) >= TOUCH_SNAP_FRACTION:
-            direction = 1 if projected > 0 or (projected == 0 and displacement > 0) else -1
-            candidate = float(origin + direction)
+        flick = projected * displacement > 0 and abs(projected) >= TOUCH_SNAP_FRACTION
+        if abs(displacement) >= TOUCH_SNAP_FRACTION or flick:
+            candidate = float(origin + (1 if displacement > 0 else -1))
         else:
             candidate = float(origin)
 
         self.target = self._bound_target(candidate, wrap)
+        if self.velocity * (self.target - self.position) <= 0:
+            self.velocity = 0.0
         self.gesture_active = False
         self.last_input_at = now
         self.momentum.end()
@@ -152,6 +156,8 @@ class PagePositionController:
 
     def step(self, dt: float, stiffness: float = 340.0, damping: float = 28.0) -> bool:
         """Advance the spring by measured elapsed time, independent of timer rate."""
+        if self.gesture_active:
+            return True
         if not self.is_animating:
             self.position = self.target
             self.velocity = 0.0

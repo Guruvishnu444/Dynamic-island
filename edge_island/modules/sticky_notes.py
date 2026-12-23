@@ -37,30 +37,15 @@ from PySide6.QtWidgets import (
 from edge_island.core.activity_manager import Activity
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
-from edge_island.core.theme import contrast_text_for
+from edge_island.core.theme import NOTE_PALETTES, THEME_COLORS, contrast_text_for
 from edge_island.core.winutil import apply_tool_window_style
 from edge_island.ui.widgets.icons import make_icon
-from edge_island.ui.widgets.scroll import configure_list_scrolling
+from edge_island.ui.widgets.scroll import add_empty_message, configure_list_scrolling
 
 log = get_logger("modules.sticky_notes")
 
 MAX_NOTES = 500
 MAX_NOTE_CHARS = 20000
-
-MONOCHROME_PALETTE: list[tuple[str, str]] = [
-    ("Paper", "#F5F5F5"),
-    ("Fog", "#CFCFCF"),
-    ("Graphite", "#3A3A3A"),
-    ("Ink", "#141414"),
-]
-
-CLASSIC_PALETTE: list[tuple[str, str]] = [
-    ("Butter", "#F4E285"),
-    ("Mint", "#B9E3C6"),
-    ("Sky", "#B7D7EA"),
-    ("Blush", "#F2C6D0"),
-]
-
 
 def normalize_search_text(text: str) -> str:
     """Fold Unicode to NFKD ASCII-stripped lowercase for diacritic-insensitive search."""
@@ -339,7 +324,7 @@ class StickyNotesModule(IslandModule):
 
     def _palette(self) -> list[tuple[str, str]]:
         mode = str(self.settings().get("palette", "monochrome")).lower()
-        return CLASSIC_PALETTE if mode == "classic" else MONOCHROME_PALETTE
+        return NOTE_PALETTES["classic" if mode == "classic" else "monochrome"]
 
     def _resolve_color_hex(self, color_name: str) -> str:
         pal = self._palette()
@@ -497,9 +482,12 @@ class StickyNotesModule(IslandModule):
         top = QHBoxLayout()
         top.setSpacing(6)
         new_btn = QPushButton(" New")
+        new_btn.setProperty("primary", True)
+        new_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         new_btn.clicked.connect(lambda: self.create_note(open_editor=True))
 
         self._search_edit = QLineEdit()
+        self._search_edit.setClearButtonEnabled(True)
         self._search_edit.setPlaceholderText("Search notes...")
         self._search_edit.setFont(_unicode_note_font(12))
         self._search_edit.textChanged.connect(self._on_search_changed)
@@ -518,6 +506,7 @@ class StickyNotesModule(IslandModule):
 
         self._notes_list = QListWidget()
         configure_list_scrolling(self._notes_list)
+        self._empty_hint = add_empty_message(self._notes_list, self)
         self._notes_list.itemClicked.connect(self._on_list_item_clicked)
         l_lay.addWidget(self._notes_list, 1)
 
@@ -565,6 +554,7 @@ class StickyNotesModule(IslandModule):
         self._float_btn.clicked.connect(self._toggle_floating_active)
 
         self._del_btn = QPushButton("")
+        self._del_btn.setProperty("destructive", True)
         self._del_btn.setFixedSize(26, 26)
         self._del_btn.setToolTip("Delete note")
         self._del_btn.clicked.connect(self._delete_active_note)
@@ -622,27 +612,28 @@ class StickyNotesModule(IslandModule):
         return w
 
     def _fg_hex(self) -> str:
-        return str(self.ctx.theme.data.get("text_primary", "#F4F6FB")) if self.ctx else "#F4F6FB"
+        return str(self.ctx.theme.data.get("text_primary", THEME_COLORS["text_primary"])) if self.ctx else THEME_COLORS["text_primary"]
 
     def _accent_hex(self) -> str:
-        return str(self.ctx.theme.data.get("accent", "#FFFFFF")) if self.ctx else "#FFFFFF"
+        return self.ctx.theme.page_accents(self.id)[0] if self.ctx else THEME_COLORS["accent"]
 
     def _sync_icons(self) -> None:
         if not self._expanded:
             return
         fg = self._fg_hex()
         accent = self._accent_hex()
-        self._new_btn.setIcon(make_icon("plus", fg, 13))
+        self._new_btn.setIcon(make_icon("plus", contrast_text_for(accent), 13))
         self._more_btn.setIcon(make_icon("more", fg, 14))
         self._back_btn.setIcon(make_icon("back", fg, 14))
         self._mode_btn.setIcon(make_icon("checklist", fg, 14))
         note = self._get_note(self._active_note_id)
         pinned = bool(note and note.pinned)
-        self._pin_btn.setIcon(make_icon("pin_filled" if pinned else "pin", accent if pinned else fg, 14))
+        self._pin_btn.setIcon(make_icon("pin_filled" if pinned else "pin", fg, 14))
         self._color_btn.setIcon(make_icon("palette", fg, 14))
         self._rem_btn.setIcon(make_icon("bell", accent if (note and note.reminder_at) else fg, 14))
-        self._float_btn.setIcon(make_icon("popout", accent if (note and note.floating) else fg, 14))
-        self._del_btn.setIcon(make_icon("trash", fg, 14))
+        self._float_btn.setIcon(make_icon("popout", fg, 14))
+        danger = self.ctx.theme.color("danger") if self.ctx else THEME_COLORS["danger"]
+        self._del_btn.setIcon(make_icon("trash", danger, 14))
 
     def _on_theme_reloaded(self, _event: str, _data: Any) -> None:
         self._sync_icons()
@@ -673,8 +664,12 @@ class StickyNotesModule(IslandModule):
                     continue
             matches.append(note)
 
+        self._empty_hint.setVisible(not matches)
         if not matches:
-            self._notes_list.addItem(QListWidgetItem("No notes yet. Click + New or press Ctrl+Alt+N."))
+            if self._search_query:
+                self._empty_hint.set_message("No matching notes", "Try a different search")
+            else:
+                self._empty_hint.set_message("No notes yet", "Select New to write a note or make a checklist")
             return
 
         for note in matches:
@@ -684,10 +679,13 @@ class StickyNotesModule(IslandModule):
                 items = note.normalized_items()
                 done = sum(1 for it in items if it.done)
                 snippet = f"{done}/{len(items)} items"
-            prefix = "[Pinned] " if note.pinned else ""
-            rem = " [Rem]" if note.reminder_at else ""
-            label = f"{prefix}{title} - {snippet}{rem}" if snippet else f"{prefix}{title}{rem}"
+            label = f"{title}  ·  {snippet}" if snippet else title
             item = QListWidgetItem(label)
+            icon = "pin_filled" if note.pinned else "checklist" if note.mode == "checklist" else "pages"
+            item.setIcon(make_icon(icon, self._accent_hex(), 18))
+            if note.reminder_at:
+                item.setText(f"{label}  ·  Reminder")
+            item.setToolTip(item.text())
             item.setData(Qt.ItemDataRole.UserRole, note.id)
             self._notes_list.addItem(item)
 

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections import deque
 from typing import Any, Optional
 import urllib.request
 
 import psutil
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer, QObject, Signal, Slot
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
@@ -22,13 +23,25 @@ from PySide6.QtWidgets import (
 )
 
 from edge_island.core.activity_manager import Activity
-from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
+from edge_island.core.theme import THEME_COLORS
 from edge_island.core.winutil import system_reduced_motion
 from edge_island.modules.media_art import ease_bar_value
 from edge_island.ui.widgets.icons import make_pixmap
+from edge_island.ui.widgets.gauge import RingGauge
 
-log = get_logger("modules.system_stats")
+
+class _TemperatureSignals(QObject):
+    ready = Signal(str)
+
+    def __init__(self, module: "SystemStatsModule") -> None:
+        super().__init__()
+        self._module = module
+        self.ready.connect(self._deliver)
+
+    @Slot(str)
+    def _deliver(self, value: str) -> None:
+        self._module._on_temperature_ready(value)
 
 
 def _fmt_bytes_rate(bps: float) -> str:
@@ -104,6 +117,12 @@ class SystemStatsModule(IslandModule):
         self._battery_timer = QTimer()
         self._battery_timer.setInterval(8000)
         self._battery_timer.timeout.connect(self._check_battery_transition)
+        self._temperature_timer = QTimer()
+        self._temperature_timer.setInterval(10000)
+        self._temperature_timer.timeout.connect(self._request_temperature)
+        self._temperature_signals = _TemperatureSignals(self)
+        self._temperature_pending = False
+        self._stopped = False
 
         self._last_net = psutil.net_io_counters()
         self._last_net_ts = time.monotonic()
@@ -141,6 +160,7 @@ class SystemStatsModule(IslandModule):
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
+        self._stopped = False
         psutil.cpu_percent(interval=None)
         bat = psutil.sensors_battery()
         if bat is not None:
@@ -157,6 +177,8 @@ class SystemStatsModule(IslandModule):
         self._poll_timer.stop()
         self._anim_timer.stop()
         self._battery_timer.stop()
+        self._temperature_timer.stop()
+        self._stopped = True
         if self._charge_animation:
             self._charge_animation.stop()
         if self.ctx:
@@ -176,12 +198,12 @@ class SystemStatsModule(IslandModule):
             root.setSpacing(6)
 
             grid = QGridLayout()
-            grid.setSpacing(6)
+            grid.setSpacing(2)
 
             self._cpu_bar, self._cpu_spark, self._cpu_val = self._add_metric_row(grid, 0, "CPU")
             self._ram_bar, self._ram_spark, self._ram_val = self._add_metric_row(grid, 1, "RAM")
             self._disk_bar, self._disk_spark, self._disk_val = self._add_metric_row(grid, 2, "Disk")
-            root.addLayout(grid)
+            root.addLayout(grid, 1)
 
             info_row = QHBoxLayout()
             self._bat_lbl = QLabel("Battery: --")
@@ -190,7 +212,8 @@ class SystemStatsModule(IslandModule):
             self._net_down_lbl = QLabel("↓ 0 B/s")
             self._net_up_lbl = QLabel("↑ 0 B/s")
             for label in (self._net_down_lbl, self._net_up_lbl):
-                label.setFixedWidth(112)
+                label.setFixedWidth(88)
+                label.setProperty("muted", True)
                 label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 font = label.font()
                 font.setFamilies(["Consolas", "Cascadia Mono", "Segoe UI"])
@@ -220,29 +243,19 @@ class SystemStatsModule(IslandModule):
             self._apply_sparkline_visibility()
         return self._expanded
 
-    @staticmethod
     def _add_metric_row(
-        grid: QGridLayout, row: int, label: str
+        self, grid: QGridLayout, column: int, label: str
     ) -> tuple[QProgressBar, _Sparkline, QLabel]:
-        name_lbl = QLabel(label)
-        name_lbl.setFixedWidth(40)
-        bar = QProgressBar()
-        bar.setRange(0, 100)
-        bar.setTextVisible(False)
-        bar.setFixedHeight(8)
+        bar = RingGauge(self, label)
         spark = _Sparkline()
         spark.hide()
-        val_lbl = QLabel("0%")
-        val_lbl.setFixedWidth(88)
-        val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        font = val_lbl.font()
-        font.setFamilies(["Consolas", "Cascadia Mono", "Segoe UI"])
-        font.setFixedPitch(True)
-        val_lbl.setFont(font)
-        grid.addWidget(name_lbl, row, 0)
-        grid.addWidget(bar, row, 1)
-        grid.addWidget(spark, row, 2)
-        grid.addWidget(val_lbl, row, 3)
+        val_lbl = QLabel("—")
+        val_lbl.setProperty("muted", True)
+        val_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        grid.setColumnStretch(column, 1)
+        grid.addWidget(bar, 0, column)
+        grid.addWidget(spark, 1, column, Qt.AlignmentFlag.AlignCenter)
+        grid.addWidget(val_lbl, 2, column)
         return bar, spark, val_lbl
 
     def on_event(self, event: str, _data: Any) -> None:
@@ -272,6 +285,7 @@ class SystemStatsModule(IslandModule):
             self._poll_timer.stop()
             self._anim_timer.stop()
             self._battery_timer.stop()
+            self._temperature_timer.stop()
             if self._charge_animation:
                 self._charge_animation.stop()
             return
@@ -280,16 +294,24 @@ class SystemStatsModule(IslandModule):
         if self._island_state == "expanded" and self._page_visible:
             if not self._poll_timer.isActive():
                 self._poll_timer.start()
-            if self._animations_enabled() and not self._anim_timer.isActive():
-                self._anim_timer.start()
-            elif not self._animations_enabled():
+            if not self._animations_enabled() or self._display == self._targets:
                 self._anim_timer.stop()
+            elif not self._anim_timer.isActive():
+                self._last_anim_mono = time.monotonic()
+                self._anim_timer.start()
             if self._charging and self._animations_enabled() and self._charge_animation:
                 if self._charge_animation.state() != QPropertyAnimation.State.Running:
                     self._charge_animation.start()
+            if self.settings().get("show_temperature", True):
+                if not self._temperature_timer.isActive():
+                    self._temperature_timer.start()
+                self._request_temperature()
+            else:
+                self._temperature_timer.stop()
         else:
             self._poll_timer.stop()
             self._anim_timer.stop()
+            self._temperature_timer.stop()
             if self._charge_animation:
                 self._charge_animation.stop()
 
@@ -358,27 +380,15 @@ class SystemStatsModule(IslandModule):
         for name, bar in bars.items():
             if bar:
                 bar.setValue(int(round(self._display[name])))
+        if self._display == self._targets:
+            self._anim_timer.stop()
 
     def _apply_bar_threshold(self, key: str, bar: QProgressBar, val_lbl: QLabel, pct: float) -> None:
         if not self.ctx:
             return
-        t = self.ctx.theme.data
-        bg = str(t.get("surface", "transparent"))
-        accent = str(t.get("accent", "currentColor"))
-        style = (
-            f"QProgressBar {{ background-color: {bg}; border: none; border-radius: 4px; }}"
-            f"QProgressBar::chunk {{ background-color: {accent}; border-radius: 4px; }}"
-        )
-        if bar.property("themeStyle") != style:
-            bar.setStyleSheet(style)
-            bar.setProperty("themeStyle", style)
-        f = val_lbl.font()
-        f.setBold(pct >= 75.0)
-        val_lbl.setFont(f)
         high = pct > 90.0
-        if high and not self._last_high[key] and self._animations_enabled() and bool(
-            self.ctx.config.get("animation", "active_glow", default=False)
-        ):
+        val_lbl.setToolTip(f"{key.upper()} usage: {pct:.1f}%")
+        if high and not self._last_high[key] and self._animations_enabled():
             effect = self._bar_effects.get(key)
             if effect is None:
                 effect = QGraphicsOpacityEffect(bar)
@@ -409,7 +419,7 @@ class SystemStatsModule(IslandModule):
         bars = {"cpu": self._cpu_bar, "ram": self._ram_bar, "disk": self._disk_bar}
         labels = {"cpu": self._cpu_val, "ram": self._ram_val, "disk": self._disk_val}
         sparks = {"cpu": self._cpu_spark, "ram": self._ram_spark, "disk": self._disk_spark}
-        accent = str(self.ctx.theme.data.get("accent", "currentColor")) if self.ctx else "currentColor"
+        accent = self.ctx.theme.page_accents(self.id)[0] if self.ctx else THEME_COLORS["accent"]
 
         for name, pct in percentages.items():
             self._targets[name] = max(0.0, min(100.0, float(pct)))
@@ -427,18 +437,19 @@ class SystemStatsModule(IslandModule):
             for name, bar in bars.items():
                 if bar:
                     bar.setValue(int(round(self._targets[name])))
-        elif not self._anim_timer.isActive():
+        elif self._display != self._targets and not self._anim_timer.isActive():
             self._last_anim_mono = time.monotonic()
             self._anim_timer.start()
 
         if self._cpu_val:
-            self._cpu_val.setText(f"{cpu:.0f}%")
+            threads = psutil.cpu_count()
+            self._cpu_val.setText(f"{threads} threads" if threads else "Processor")
         if self._ram_val:
             used_gb = mem.used / (1024 ** 3)
             total_gb = mem.total / (1024 ** 3)
             self._ram_val.setText(f"{used_gb:.1f}/{total_gb:.0f} GB")
         if self._disk_val:
-            self._disk_val.setText(f"{disk.percent:.0f}% C:")
+            self._disk_val.setText(f"{disk.free / (1024 ** 3):.0f} GB free")
 
         now = time.monotonic()
         net = psutil.net_io_counters()
@@ -467,11 +478,11 @@ class SystemStatsModule(IslandModule):
                 eta_suffix = f" {chr(0x00B7)} {eta}" if eta and not self._charging else ""
                 self._bat_lbl.setText(f"{mode} {chr(0x00B7)} {bat.percent:.0f}%{eta_suffix}")
                 if self._bat_icon:
-                    color = str(self.ctx.theme.data.get("accent", "currentColor")) if self.ctx else "currentColor"
+                    color = accent
                     self._bat_icon.setPixmap(make_pixmap("bolt", color, 14) if self._charging else QPixmap())
-                if bat.percent < 15.0 and self.ctx:
-                    danger = str(self.ctx.theme.data.get("danger", self.ctx.theme.data.get("accent", "currentColor")))
-                    self._bat_lbl.setStyleSheet(f"color: {danger};")
+                if bat.percent < 15.0 and self.ctx and not self._charging:
+                    alert = self.ctx.theme.color("danger").name()
+                    self._bat_lbl.setStyleSheet(f"color: {alert};")
                 else:
                     self._bat_lbl.setStyleSheet("")
             if self._charge_animation:
@@ -483,29 +494,45 @@ class SystemStatsModule(IslandModule):
                     if self._charge_effect:
                         self._charge_effect.setOpacity(1.0)
 
-        if self.settings().get("show_temperature", True) and self._temp_lbl:
-            temp_txt = self._read_lhm_temp()
-            if temp_txt:
-                self._temp_lbl.setText(temp_txt)
-                self._temp_lbl.show()
-            else:
-                self._temp_lbl.hide()
+    def _request_temperature(self) -> None:
+        if self._temperature_pending or self._stopped or not self.settings().get("show_temperature", True):
+            return
+        self._temperature_pending = True
+        threading.Thread(target=self._temperature_worker, daemon=True, name="EdgeIslandTempProbe").start()
+
+    def _temperature_worker(self) -> None:
+        self._temperature_signals.ready.emit(self._read_lhm_temp())
+
+    def _on_temperature_ready(self, value: str) -> None:
+        self._temperature_pending = False
+        if self._stopped or self._temp_lbl is None:
+            return
+        if value:
+            self._temp_lbl.setText(value)
+            self._temp_lbl.show()
+        else:
+            self._temp_lbl.hide()
 
     @staticmethod
     def _read_lhm_temp() -> str:
         """Read CPU/GPU temp only if LibreHardwareMonitor is running locally."""
-        lhm_running = any(
-            (p.info["name"] or "").lower().startswith("librehardwaremonitor")
-            for p in psutil.process_iter(["name"])
-        )
-        if not lhm_running:
-            return ""
         try:
-            with urllib.request.urlopen("http://127.0.0.1:8085/data.json", timeout=0.3) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            lhm_running = any(
+                (p.info["name"] or "").lower().startswith("librehardwaremonitor")
+                for p in psutil.process_iter(["name"])
+            )
+            if not lhm_running:
+                return ""
+            with urllib.request.urlopen("http://127.0.0.1:8085/data.json", timeout=0.5) as resp:
+                raw = resp.read(2_000_001)
+            if len(raw) > 2_000_000:
+                return ""
+            data = json.loads(raw.decode("utf-8"))
             temps: list[str] = []
 
             def _walk(node: dict) -> None:
+                if not isinstance(node, dict):
+                    return
                 if "Value" in node and "Text" in node and "°C" in str(node.get("Value", "")):
                     if len(temps) < 3:
                         temps.append(f"{node['Text']}: {node['Value']}")

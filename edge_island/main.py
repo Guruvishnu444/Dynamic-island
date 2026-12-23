@@ -10,12 +10,21 @@ _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+from PySide6.QtWidgets import QApplication
+
 from edge_island.core.app import EdgeIslandApp
+from edge_island.core.winutil import enable_per_monitor_dpi
 
 
 def main() -> int:
-    app = EdgeIslandApp()
-    return app.run()
+    # Select DPI awareness before Qt creates its first native window.
+    enable_per_monitor_dpi()
+    qt_app = QApplication.instance() or QApplication(sys.argv)
+    controller = EdgeIslandApp(qt_app)
+    try:
+        return controller.run()
+    finally:
+        controller._cleanup()
 
 
 if __name__ == "__main__":

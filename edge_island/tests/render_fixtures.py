@@ -162,7 +162,7 @@ def _capture(
         dots = PaginationDotsBar(footer)
         dots.set_pages(page_count, page_index)
         dots.set_colors(
-            QColor(str(_THEME_DATA["text_primary"])),
+            QColor(str(_THEME_DATA["accent"])),
             QColor(str(_THEME_DATA["text_secondary"])),
         )
         footer_layout.addWidget(toast, 0)
@@ -291,7 +291,7 @@ def _media_fixtures(
     compact = media.compact_view()
     assert compact is not None
     compact_path = shots / "media_compact.png"
-    _capture(compact, compact_path, width=290, height=42, include_shell=False)
+    _capture(compact, compact_path, width=44, height=44, include_shell=False)
     paths.append(compact_path)
     media._on_island_state("island_state_changed", "expanded")
     media._on_current_page_changed("current_page_changed", "media")
@@ -391,7 +391,7 @@ def _system_fixtures(
     _capture(view, output, page_title=module.name, page_count=page_count, page_index=page_index)
     paths.append(output)
     module._bat_lbl.setText("Battery · 14%")
-    module._bat_lbl.setStyleSheet(f"color: {ctx.theme.data['danger']};")
+    module._bat_lbl.setStyleSheet(f"color: {ctx.theme.data['accent']};")
     output = shots / "system_low_battery.png"
     _capture(view, output, page_title=module.name, page_count=page_count, page_index=page_index)
     paths.append(output)
@@ -475,7 +475,11 @@ def main() -> int:
         event_bus=_Bus(),
         activity_manager=_Activities(),
     )
-    classes = ModuleLoader(Path(__file__).resolve().parents[1] / "modules").discover()
+    loader = ModuleLoader(Path(__file__).resolve().parents[1] / "modules")
+    loader.discover()
+    for module_id in sorted(loader.available_ids):
+        loader._ensure_module_loaded(module_id)
+    classes = loader.discovered
     captures, failures = _all_module_pages(ctx, shots, classes)
     module_ids = list(classes)
     module_count = len(module_ids)

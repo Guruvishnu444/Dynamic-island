@@ -58,7 +58,7 @@ def setup_logging(log_dir: Path, level: int = logging.INFO) -> logging.Logger:
 
     _install_exception_hooks(logger)
     _CONFIGURED = True
-    logger.info("Logging initialized at %s (pid=%d)", log_file, os.getpid())
+    logger.info("Logging initialized (pid=%d)", os.getpid())
     return logger
 
 

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-import sys
+import json
+from pathlib import Path
+import shutil
 from typing import Any, Optional
 
 from PySide6.QtCore import QObject, QTimer
-from PySide6.QtNetwork import QLocalServer
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
 from edge_island.core.activity_manager import ActivityManager
@@ -17,22 +19,22 @@ from edge_island.core.island_window import IslandWindow
 from edge_island.core.logger import get_logger, setup_logging
 from edge_island.core.module_base import ModuleContext
 from edge_island.core.module_loader import ModuleLoader
+from edge_island.core.persistence import atomic_write_text
 from edge_island.core.theme import ThemeManager
 from edge_island.core.tray import TrayManager
 from edge_island.core.winutil import (
     QUNS_BUSY,
     QUNS_PRESENTATION_MODE,
-    QUNS_QUIET_TIME,
     QUNS_RUNNING_D3D_FULL_SCREEN,
     SingleInstanceLock,
     VK_CAPITAL,
     VK_NUMLOCK,
     check_privacy_sensors,
-    enable_per_monitor_dpi,
     get_app_dir,
     get_data_dir,
     get_foreground_process_name,
     is_toggle_key_on,
+    query_dnd_state,
     query_user_notification_state,
     send_ipc_pop_out,
 )
@@ -43,29 +45,40 @@ log = get_logger("app")
 class EdgeIslandApp(QObject):
     """Top-level lifecycle controller for Edge Island."""
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.app_dir = get_app_dir()
-        self.data_dir = get_data_dir()
-        setup_logging(self.data_dir / "logs")
+    def __init__(
+        self,
+        qt_app: QApplication,
+        app_dir: Path | None = None,
+        data_dir: Path | None = None,
+    ) -> None:
+        if QApplication.instance() is None:
+            raise RuntimeError("Create QApplication before EdgeIslandApp")
+        super().__init__(qt_app)
+        self.qt_app = qt_app
+        self.app_dir = app_dir if app_dir is not None else get_app_dir()
+        self.data_dir = data_dir if data_dir is not None else get_data_dir()
+        self.config_path = self.data_dir / "config.json"
+        self.themes_dir = self.data_dir / "themes"
 
         self._lock = SingleInstanceLock()
         self._ipc_name = "EdgeIsland_IPC_v1"
         self._ipc_server: Optional[QLocalServer] = None
+        self._ipc_buffers: dict[QLocalSocket, bytearray] = {}
         self._tray: Optional[TrayManager] = None
         self._window: Optional[IslandWindow] = None
         self._loader: Optional[ModuleLoader] = None
         self._hotkeys: Optional[HotkeyManager] = None
         self._paused: bool = False
         self._settings_window: Any = None
-        self._last_quns: Optional[int] = None
-        self._last_privacy: tuple[bool, bool] = (False, False)
+        self._last_dnd: Optional[bool] = None
+        self._dnd_supported = True
+        self._last_privacy: Optional[tuple[bool, bool]] = None
         self._last_caps: Optional[bool] = None
         self._last_num: Optional[bool] = None
 
         self._autohide_timer = QTimer(self)
         self._autohide_timer.setInterval(1500)
-        self._autohide_timer.timeout.connect(self._check_fullscreen_autohide)
+        self._autohide_timer.timeout.connect(self._check_window_visibility)
 
         self._privacy_timer = QTimer(self)
         self._privacy_timer.setInterval(3000)
@@ -75,23 +88,31 @@ class EdgeIslandApp(QObject):
         self._lock_keys_timer.setInterval(200)
         self._lock_keys_timer.timeout.connect(self._poll_lock_keys)
 
+        self._dnd_timer = QTimer(self)
+        self._dnd_timer.setInterval(3000)
+        self._dnd_timer.timeout.connect(self._poll_dnd_state)
+        self._cleanup_done = False
+        qt_app.aboutToQuit.connect(self._cleanup)
+
     def run(self) -> int:
-        enable_per_monitor_dpi()
-        qt_app = QApplication.instance() or QApplication(sys.argv)
+        qt_app = self.qt_app
 
         if not self._lock.acquire():
             send_ipc_pop_out(self._ipc_name)
             log.info("Another Edge Island instance is already running; signaled pop-out and exiting.")
             return 0
 
+        setup_logging(self.data_dir / "logs")
+        self._prepare_user_state()
+
         qt_app.setQuitOnLastWindowClosed(False)
         qt_app.setApplicationName("Edge Island")
         self._start_ipc_server()
 
         self.bus = EventBus(self)
-        self.config = ConfigManager(self.app_dir / "config.json", self.bus, self)
+        self.config = ConfigManager(self.config_path, self.bus, self)
         self.theme = ThemeManager(
-            self.app_dir / "themes",
+            self.themes_dir,
             self.bus,
             initial_theme=str(self.config.get("general", "theme", default="default")),
             parent=self,
@@ -144,10 +165,51 @@ class EdgeIslandApp(QObject):
         self._window.show()
         self._sync_autohide_timer()
         self._sync_indicator_timers()
+        self._sync_dnd_timer()
         log.info("Edge Island started (modules=%d)", len(ordered))
 
-        qt_app.aboutToQuit.connect(self._cleanup)
         return qt_app.exec()
+
+    def _prepare_user_state(self) -> None:
+        """Migrate legacy settings once and seed mutable user themes after locking."""
+        legacy_config = self.app_dir / "config.json"
+        if not self.config_path.exists() and legacy_config.exists():
+            try:
+                if legacy_config.stat().st_size > 1_000_000:
+                    raise ValueError("legacy config exceeds the size limit")
+                atomic_write_text(self.config_path, legacy_config.read_text(encoding="utf-8"))
+            except OSError:
+                log.warning("Could not migrate the existing config file")
+            except ValueError:
+                log.warning("Skipped oversized legacy config file")
+        user_default_theme = self.themes_dir / "default.json"
+        bundled_default_theme = self.app_dir / "themes" / "default.json"
+        prism = self.app_dir / "themes" / "prism.json"
+        if user_default_theme.exists() and prism.is_file() and not (self.themes_dir / prism.name).exists():
+            try:
+                shutil.copy2(prism, self.themes_dir / prism.name)
+            except OSError:
+                log.warning("Could not install the Prism theme")
+        if not user_default_theme.exists():
+            try:
+                shutil.copytree(self.app_dir / "themes", self.themes_dir, dirs_exist_ok=True)
+            except OSError:
+                log.warning("Could not seed user themes; bundled defaults will be used")
+        elif bundled_default_theme.exists():
+            try:
+                if user_default_theme.stat().st_size <= 256_000:
+                    current_theme = json.loads(user_default_theme.read_text(encoding="utf-8"))
+                    if current_theme == {"name": "Obsidian & Liquid Mercury"} or current_theme.get("name") in {
+                        "Velvet Noir & Champagne Gold",
+                        "Edge Aurora",
+                    }:
+                        atomic_write_text(
+                            user_default_theme,
+                            bundled_default_theme.read_text(encoding="utf-8"),
+                        )
+                        log.info("Updated the unchanged built-in default theme")
+            except (OSError, ValueError, UnicodeError):
+                log.warning("Could not check the saved default theme for an update")
 
     def _start_ipc_server(self) -> None:
         try:
@@ -169,16 +231,30 @@ class EdgeIslandApp(QObject):
             if sock is None:
                 continue
 
-            def _handle_read(s=sock) -> None:
-                data = bytes(s.readAll()).decode("utf-8", errors="ignore").strip().upper()
-                if "POP_OUT" in data:
-                    self._pop_out_from_ipc()
-                    s.disconnectFromServer()
+            self._ipc_buffers[sock] = bytearray()
+            sock.readyRead.connect(lambda s=sock: self._read_ipc_socket(s))
+            sock.disconnected.connect(lambda s=sock: self._drop_ipc_socket(s))
+            sock.errorOccurred.connect(lambda _err, s=sock: self._drop_ipc_socket(s))
 
-            sock.readyRead.connect(_handle_read)
-            sock.disconnected.connect(sock.deleteLater)
-            if sock.bytesAvailable() > 0 or sock.waitForReadyRead(100):
-                _handle_read()
+    def _read_ipc_socket(self, sock: QLocalSocket) -> None:
+        buffer = self._ipc_buffers.get(sock)
+        if buffer is None:
+            return
+        buffer.extend(bytes(sock.readAll()))
+        if len(buffer) > 64:
+            self._drop_ipc_socket(sock)
+            return
+        if b"\n" not in buffer:
+            return
+        command = bytes(buffer).split(b"\n", 1)[0]
+        if command == b"POP_OUT":
+            self._pop_out_from_ipc()
+        self._drop_ipc_socket(sock)
+
+    def _drop_ipc_socket(self, sock: QLocalSocket) -> None:
+        if self._ipc_buffers.pop(sock, None) is not None:
+            sock.disconnectFromServer()
+            sock.deleteLater()
 
     def _pop_out_from_ipc(self) -> None:
         if not self._window:
@@ -221,6 +297,7 @@ class EdgeIslandApp(QObject):
             self._tray.set_paused(paused)
         self._sync_autohide_timer()
         self._sync_indicator_timers()
+        self._sync_dnd_timer()
 
     def _on_config_reloaded(self, _event: str, _data: Any) -> None:
         if self._loader and self._window:
@@ -230,13 +307,16 @@ class EdgeIslandApp(QObject):
                 self._window.set_safe_mode_notice("")
         self._sync_autohide_timer()
         self._sync_indicator_timers()
+        self._sync_dnd_timer()
 
     def _sync_indicator_timers(self) -> None:
         if self._paused:
             self._privacy_timer.stop()
             self._lock_keys_timer.stop()
+            self._dnd_timer.stop()
             if self._window:
                 self._window.set_privacy_indicators(False, False)
+            self._last_privacy = None
             return
 
         if bool(self.config.get("indicators", "privacy_dots", default=True)):
@@ -247,6 +327,7 @@ class EdgeIslandApp(QObject):
             self._privacy_timer.stop()
             if self._window:
                 self._window.set_privacy_indicators(False, False)
+            self._last_privacy = None
 
         if bool(self.config.get("indicators", "lock_keys_pill", default=False)):
             if not self._lock_keys_timer.isActive():
@@ -257,6 +338,43 @@ class EdgeIslandApp(QObject):
             self._lock_keys_timer.stop()
             self._last_caps = None
             self._last_num = None
+
+    def _sync_dnd_timer(self) -> None:
+        enabled = bool(self.config.get("indicators", "dnd_pill", default=True))
+        if enabled and not self._paused and self._dnd_supported:
+            if not self._dnd_timer.isActive():
+                self._poll_dnd_state()
+                if self._dnd_supported:
+                    self._dnd_timer.start()
+        else:
+            self._dnd_timer.stop()
+
+    def _poll_dnd_state(self) -> None:
+        if self._paused or not self.config.get("indicators", "dnd_pill", default=True):
+            return
+        state = query_dnd_state()
+        if state is None:
+            # Do not mislabel an unsupported/blocked query as DND being off.
+            self._dnd_supported = False
+            self._dnd_timer.stop()
+            log.info("Windows Do Not Disturb status is unavailable in this app context")
+            return
+        if state == self._last_dnd:
+            return
+        previous = self._last_dnd
+        self._last_dnd = state
+        if previous is not None and self._window:
+            from edge_island.core.activity_manager import Activity
+
+            self.activity_manager.push(
+                Activity(
+                    id="dnd_state",
+                    source="indicators",
+                    priority=80,
+                    title="Do Not Disturb ON" if state else "Do Not Disturb OFF",
+                    duration_ms=2400,
+                )
+            )
 
     def _poll_privacy_dots(self) -> None:
         if self._paused or not self._window:
@@ -298,13 +416,21 @@ class EdgeIslandApp(QObject):
 
     def _sync_autohide_timer(self) -> None:
         enabled = bool(self.config.get("behavior", "auto_hide_fullscreen", default=True))
-        if enabled and not self._paused:
+        visible_line = not self.config.get("edge_line", "hide_when_idle", default=False)
+        if not self._paused and (enabled or visible_line):
             if not self._autohide_timer.isActive():
                 self._autohide_timer.start()
         else:
             self._autohide_timer.stop()
-            if self._window:
-                self._window.set_auto_hidden(False)
+        if self._window and (self._paused or not enabled):
+            self._window.set_auto_hidden(False)
+
+    def _check_window_visibility(self) -> None:
+        if self._paused or not self._window:
+            return
+        if self.config.get("behavior", "auto_hide_fullscreen", default=True):
+            self._check_fullscreen_autohide()
+        self._window.ensure_edge_visible()
 
     def _check_fullscreen_autohide(self) -> None:
         if not self._window or self._paused:
@@ -330,31 +456,8 @@ class EdgeIslandApp(QObject):
             return
 
         quns = query_user_notification_state()
-        if bool(self.config.get("indicators", "dnd_pill", default=True)):
-            if self._last_quns is not None and quns != self._last_quns:
-                from edge_island.core.activity_manager import Activity
-
-                if quns == QUNS_QUIET_TIME:
-                    self.activity_manager.push(
-                        Activity(
-                            id="dnd_state",
-                            source="indicators",
-                            priority=80,
-                            title="Do Not Disturb ON",
-                            duration_ms=2600,
-                        )
-                    )
-                elif self._last_quns == QUNS_QUIET_TIME:
-                    self.activity_manager.push(
-                        Activity(
-                            id="dnd_state",
-                            source="indicators",
-                            priority=80,
-                            title="Do Not Disturb OFF",
-                            duration_ms=2200,
-                        )
-                    )
-        self._last_quns = quns
+        # QUNS_BUSY means full-screen or Presentation Settings. The distinct
+        # QUNS_QUIET_TIME value is a first-sign-in grace period, not Windows 11 DND.
         is_full = quns in (QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE)
         mode = str(self.config.get("behavior", "auto_hide_mode", default="hide"))
         self._window.set_auto_hidden(is_full, mode=mode)
@@ -377,16 +480,32 @@ class EdgeIslandApp(QObject):
             qt_app.quit()
 
     def _cleanup(self) -> None:
+        if self._cleanup_done:
+            return
+        self._cleanup_done = True
         self._autohide_timer.stop()
         self._privacy_timer.stop()
         self._lock_keys_timer.stop()
+        self._dnd_timer.stop()
+        for sock in list(self._ipc_buffers):
+            self._drop_ipc_socket(sock)
         if self._ipc_server:
-            self._ipc_server.close()
+            try:
+                self._ipc_server.close()
+            except Exception:
+                log.debug("IPC server cleanup failed", exc_info=True)
             self._ipc_server = None
-        if self._hotkeys:
-            self._hotkeys.stop()
-        if self._loader:
-            self._loader.stop_all()
-        if self._tray:
-            self._tray.hide()
-        self._lock.release()
+        actions = (
+            ("settings window", lambda: self._settings_window.close() if self._settings_window else None),
+            ("hotkeys", lambda: self._hotkeys.stop() if self._hotkeys else None),
+            ("modules", lambda: self._loader.stop_all() if self._loader else None),
+            ("activity manager", lambda: self.activity_manager.stop() if hasattr(self, "activity_manager") else None),
+            ("island window", lambda: self._window.close() if self._window else None),
+            ("tray", lambda: self._tray.hide() if self._tray else None),
+            ("instance lock", self._lock.release),
+        )
+        for label, action in actions:
+            try:
+                action()
+            except Exception:
+                log.exception("Failed cleaning up %s", label)

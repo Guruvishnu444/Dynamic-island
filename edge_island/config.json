@@ -1,9 +1,9 @@
 {
-  "config_version": 3,
+  "config_version": 7,
   "general": {
     "monitor": "primary",
     "dock_side": "top",
-    "theme": "mono_black",
+    "theme": "prism",
     "auto_start": false,
     "safe_mode_notify": true
   },
@@ -11,39 +11,37 @@
     "scale": 1.0,
     "offset_x": 0,
     "offset_y": 0,
-    "shape": "pill",
-    "border": false
+    "shape": "pill"
   },
   "edge_line": {
     "length": 120,
     "thickness": 4,
     "offset": 0,
-    "color": "auto",
+    "color": "#000000",
     "hide_when_idle": false,
     "reveal_delay_ms": 60,
-    "collapse_delay_ms": 450
+    "collapse_delay_ms": 45
   },
   "sizes": {
     "idle_width": 164,
     "idle_height": 32,
     "compact_width": 290,
     "compact_height": 42,
-    "expanded_width": 440,
-    "expanded_height": 230,
-    "corner_radius": 18,
+    "expanded_width": 464,
+    "expanded_height": 220,
+    "corner_radius": 24,
     "notch_radius": 16
   },
   "behavior": {
     "hover_expand": true,
     "hover_delay_ms": 160,
-    "collapse_delay_ms": 450,
     "click_to_pin": true,
     "middle_click_play_pause": true,
     "scroll_invert": false,
     "scroll_wrap": true,
     "remember_last_page": true,
-    "last_page_id": "system_stats",
-    "scroll_smoothing": 0.55,
+    "last_page_id": "media",
+    "scroll_smoothing": 0.35,
     "snap_strength": 0.5,
     "auto_hide_fullscreen": true,
     "auto_hide_mode": "hide",
@@ -54,8 +52,7 @@
     "speed": 1.0,
     "stiffness": 340.0,
     "damping": 28.0,
-    "page_transition": "slide_fade",
-    "active_glow": false,
+    "page_transition": "shared_axis_y",
     "reduce_motion": "auto"
   },
   "indicators": {
@@ -81,6 +78,7 @@
       "media",
       "sticky_notes",
       "timer",
+      "calendar",
       "system_stats",
       "clipboard",
       "file_tray"
@@ -89,6 +87,7 @@
       "media",
       "sticky_notes",
       "timer",
+      "calendar",
       "system_stats",
       "clipboard",
       "file_tray",

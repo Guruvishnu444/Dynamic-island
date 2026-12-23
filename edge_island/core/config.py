@@ -6,6 +6,8 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import shutil
+import time
 from typing import Any
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer
@@ -13,10 +15,11 @@ from PySide6.QtGui import QColor
 
 from edge_island.core.event_bus import EventBus
 from edge_island.core.logger import get_logger
+from edge_island.core.persistence import atomic_write_text
 
 log = get_logger("config")
 
-CONFIG_VERSION = 3
+CONFIG_VERSION = 7
 VALID_DOCK_SIDES = ("top", "bottom", "left", "right")
 VALID_SHAPES = ("pill", "notch", "rounded-rect")
 VALID_EASINGS = ("Smooth", "Snappy", "Bouncy")
@@ -26,7 +29,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "general": {
         "monitor": "primary",
         "dock_side": "top",
-        "theme": "default",
+        "theme": "prism",
         "auto_start": False,
         "safe_mode_notify": True,
     },
@@ -35,38 +38,36 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "offset_x": 0,
         "offset_y": 0,
         "shape": "pill",
-        "border": True,
     },
     "edge_line": {
         "length": 120,
         "thickness": 4,
         "offset": 0,
-        "color": "auto",
+        "color": "#000000",
         "hide_when_idle": False,
         "reveal_delay_ms": 60,
-        "collapse_delay_ms": 450,
+        "collapse_delay_ms": 45,
     },
     "sizes": {
         "idle_width": 164,
         "idle_height": 32,
         "compact_width": 290,
         "compact_height": 42,
-        "expanded_width": 440,
-        "expanded_height": 230,
-        "corner_radius": 18,
+        "expanded_width": 464,
+        "expanded_height": 220,
+        "corner_radius": 24,
         "notch_radius": 16,
     },
     "behavior": {
         "hover_expand": True,
         "hover_delay_ms": 160,
-        "collapse_delay_ms": 450,
         "click_to_pin": True,
         "middle_click_play_pause": True,
         "scroll_invert": False,
         "scroll_wrap": True,
         "remember_last_page": True,
         "last_page_id": "",
-        "scroll_smoothing": 0.55,
+        "scroll_smoothing": 0.35,
         "snap_strength": 0.5,
         "auto_hide_fullscreen": True,
         "auto_hide_mode": "hide",
@@ -77,8 +78,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "speed": 1.0,
         "stiffness": 340,
         "damping": 28,
-        "page_transition": "slide_fade",
-        "active_glow": True,
+        "page_transition": "shared_axis_y",
         "reduce_motion": "auto",
     },
     "indicators": {
@@ -104,6 +104,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "media",
             "sticky_notes",
             "timer",
+            "calendar",
             "system_stats",
             "clipboard",
             "file_tray",
@@ -112,6 +113,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "media",
             "sticky_notes",
             "timer",
+            "calendar",
             "system_stats",
             "clipboard",
             "file_tray",
@@ -185,8 +187,10 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
     """Recursively merge override onto a deep copy of base."""
     result = copy.deepcopy(base)
     for key, val in override.items():
-        if key in result and isinstance(result[key], dict) and isinstance(val, dict):
-            result[key] = deep_merge(result[key], val)
+        if key in result and isinstance(result[key], dict):
+            if isinstance(val, dict):
+                result[key] = deep_merge(result[key], val)
+            # A malformed section must not replace its validated defaults.
         else:
             result[key] = copy.deepcopy(val)
     return result
@@ -228,21 +232,40 @@ def migrate_config(parsed: dict[str, Any]) -> tuple[dict[str, Any], bool, list[s
             if gen.get("monitor") == 0:
                 gen["monitor"] = "primary"
 
-        sizes = work.get("sizes", {})
-        if isinstance(sizes, dict):
-            edge_cfg = work.setdefault("edge_line", {})
-            if isinstance(edge_cfg, dict):
+        edge_cfg = work.setdefault("edge_line", {})
+        if isinstance(edge_cfg, dict):
+            # Preserve custom delays, including older configs with only a behavior entry.
+            behavior = work.get("behavior", {})
+            if isinstance(behavior, dict) and "collapse_delay_ms" in behavior:
+                edge_cfg.setdefault("collapse_delay_ms", behavior["collapse_delay_ms"])
+            old_delay = 90 if old_ver == 6 else 450
+            if edge_cfg.get("collapse_delay_ms") in (old_delay, str(old_delay)):
+                edge_cfg["collapse_delay_ms"] = DEFAULT_CONFIG["edge_line"]["collapse_delay_ms"]
+
+            sizes = work.get("sizes", {})
+            if isinstance(sizes, dict):
                 if "edge_line_length" in sizes and "length" not in edge_cfg:
                     edge_cfg["length"] = sizes["edge_line_length"]
                 if "edge_line_thickness" in sizes and "thickness" not in edge_cfg:
                     edge_cfg["thickness"] = sizes["edge_line_thickness"]
 
-        if not isinstance(old_ver, int) or old_ver < 3:
-            if isinstance(gen, dict) and gen.get("theme", "default") == "default":
-                # Keep existing v2 users on the old monochrome palette after the default changes.
-                gen["theme"] = "mono_black"
-            work.setdefault("appearance", {})["border"] = False
-            work.setdefault("animation", {})["active_glow"] = False
+        if not isinstance(old_ver, int) or old_ver < 4:
+            modules = work.setdefault("modules", {})
+            if isinstance(modules, dict):
+                enabled = modules.get("enabled")
+                if isinstance(enabled, list) and "calendar" not in enabled:
+                    enabled.append("calendar")
+                    migrated = True
+                order = modules.get("order")
+                if isinstance(order, list) and "calendar" not in order:
+                    timer_index = order.index("timer") + 1 if "timer" in order else len(order)
+                    order.insert(timer_index, "calendar")
+                    migrated = True
+
+        if not isinstance(old_ver, int) or old_ver < 5:
+            if isinstance(gen, dict) and gen.get("theme") in ("default", "mono_black", "mono_white"):
+                gen["theme"] = "default"
+                migrated = True
 
     mods = work.get("modules")
     if isinstance(mods, dict):
@@ -285,6 +308,11 @@ def _clamp_float(val: Any, minimum: float, maximum: float, default: float) -> fl
     return max(minimum, min(maximum, num))
 
 
+def _strict_bool(value: Any, default: bool) -> bool:
+    """Parse security-sensitive switches without treating nonempty text as true."""
+    return value if isinstance(value, bool) else default
+
+
 class ConfigManager(QObject):
     """Loads, validates, saves, and hot-reloads config.json."""
 
@@ -301,7 +329,6 @@ class ConfigManager(QObject):
         self.safe_mode: bool = False
         self.safe_mode_reason: str = ""
         self._last_hash: str = ""
-        self._suppress_reload: bool = False
 
         self._debounce = QTimer(self)
         self._debounce.setSingleShot(True)
@@ -318,7 +345,7 @@ class ConfigManager(QObject):
     def load(self, initial: bool = False) -> bool:
         """Load config.json, falling back to safe mode defaults on error."""
         if not self.path.exists():
-            log.info("config.json missing; creating default at %s", self.path)
+            log.info("config.json missing; creating defaults")
             self.data = copy.deepcopy(DEFAULT_CONFIG)
             self.safe_mode = False
             self.safe_mode_reason = ""
@@ -326,6 +353,8 @@ class ConfigManager(QObject):
             return True
 
         try:
+            if self.path.stat().st_size > 1_000_000:
+                raise ValueError("config.json exceeds the 1 MB limit")
             raw_text = self.path.read_text(encoding="utf-8")
             content_hash = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
             if not initial and content_hash == self._last_hash:
@@ -348,12 +377,14 @@ class ConfigManager(QObject):
                     dropped if dropped else "none",
                 )
             else:
-                log.info("Configuration loaded cleanly from %s", self.path)
+                log.info("Configuration loaded cleanly")
             if not initial:
                 self._bus.emit("config_reloaded", self.data)
             return True
         except Exception as exc:
-            log.warning("Invalid config.json (%s); activating safe mode defaults", exc)
+            log.warning("Invalid config.json (%s); checking backup", type(exc).__name__)
+            if self._recover_backup(initial):
+                return True
             self.data = copy.deepcopy(DEFAULT_CONFIG)
             self.safe_mode = True
             self.safe_mode_reason = str(exc)
@@ -370,13 +401,39 @@ class ConfigManager(QObject):
             self.data = merged
 
         serialized = json.dumps(self.data, indent=2, ensure_ascii=False) + "\n"
+        atomic_write_text(self.path, serialized, keep_backup=True)
         self._last_hash = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
-        self._suppress_reload = True
+        self._ensure_watched()
+
+    def _recover_backup(self, initial: bool) -> bool:
+        backup = self.path.with_suffix(self.path.suffix + ".bak")
+        if not backup.exists():
+            return False
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(serialized, encoding="utf-8")
-        finally:
-            QTimer.singleShot(250, self._clear_suppress)
+            parsed = json.loads(backup.read_text(encoding="utf-8"))
+            if not isinstance(parsed, dict):
+                return False
+            recovered, _migrated, _dropped = migrate_config(parsed)
+            self._validate(recovered)
+            corrupt_copy = self.path.with_name(
+                f"{self.path.stem}.corrupt.{int(time.time())}{self.path.suffix}"
+            )
+            if self.path.exists():
+                shutil.copy2(self.path, corrupt_copy)
+            serialized = json.dumps(recovered, indent=2, ensure_ascii=False) + "\n"
+            atomic_write_text(self.path, serialized)
+            self._last_hash = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+            self.data = recovered
+            self.safe_mode = False
+            self.safe_mode_reason = ""
+            log.warning("Recovered config.json from its valid backup")
+            if not initial:
+                self._bus.emit("config_reloaded", self.data)
+            self._ensure_watched()
+            return True
+        except Exception as exc:
+            log.warning("Config backup recovery failed (%s)", type(exc).__name__)
+            return False
 
     def get(self, *keys: str, default: Any = None) -> Any:
         """Safely retrieve a nested config value."""
@@ -406,6 +463,8 @@ class ConfigManager(QObject):
     def _validate(self, cfg: dict[str, Any]) -> None:
         cfg["config_version"] = CONFIG_VERSION
         gen = cfg["general"]
+        gen["auto_start"] = _strict_bool(gen.get("auto_start"), False)
+        gen["safe_mode_notify"] = _strict_bool(gen.get("safe_mode_notify"), True)
         if gen.get("dock_side") not in VALID_DOCK_SIDES:
             gen["dock_side"] = "top"
         mon = gen.get("monitor", "primary")
@@ -425,35 +484,48 @@ class ConfigManager(QObject):
         el["length"] = _clamp_int(el.get("length"), 40, 360, 120)
         el["thickness"] = _clamp_int(el.get("thickness"), 2, 12, 4)
         el["offset"] = _clamp_int(el.get("offset"), -500, 500, 0)
-        col = str(el.get("color", "auto")).strip()
+        col = str(el.get("color", DEFAULT_CONFIG["edge_line"]["color"])).strip()
         if col.lower() in ("auto", "white", "black"):
             el["color"] = col.lower()
         elif not QColor(col).isValid():
-            el["color"] = "auto"
-        el["hide_when_idle"] = bool(el.get("hide_when_idle", False))
+            el["color"] = DEFAULT_CONFIG["edge_line"]["color"]
+        el["hide_when_idle"] = _strict_bool(el.get("hide_when_idle"), False)
         el["reveal_delay_ms"] = _clamp_int(el.get("reveal_delay_ms"), 0, 500, 60)
-        el["collapse_delay_ms"] = _clamp_int(el.get("collapse_delay_ms"), 50, 3000, 450)
+        el["collapse_delay_ms"] = _clamp_int(
+            el.get("collapse_delay_ms"), 0, 3000, DEFAULT_CONFIG["edge_line"]["collapse_delay_ms"]
+        )
 
         sizes = cfg["sizes"]
         sizes["idle_width"] = _clamp_int(sizes.get("idle_width"), 60, 600, 164)
         sizes["idle_height"] = _clamp_int(sizes.get("idle_height"), 20, 120, 32)
         sizes["compact_width"] = _clamp_int(sizes.get("compact_width"), 140, 800, 290)
         sizes["compact_height"] = _clamp_int(sizes.get("compact_height"), 28, 160, 42)
-        sizes["expanded_width"] = _clamp_int(sizes.get("expanded_width"), 240, 1000, 440)
-        sizes["expanded_height"] = _clamp_int(sizes.get("expanded_height"), 120, 700, 230)
-        sizes["corner_radius"] = _clamp_int(sizes.get("corner_radius"), 4, 48, 18)
+        sizes["expanded_width"] = _clamp_int(sizes.get("expanded_width"), 240, 1000, 464)
+        sizes["expanded_height"] = _clamp_int(
+            sizes.get("expanded_height"), 120, 700, DEFAULT_CONFIG["sizes"]["expanded_height"]
+        )
+        sizes["corner_radius"] = _clamp_int(sizes.get("corner_radius"), 4, 48, 24)
         sizes["notch_radius"] = _clamp_int(sizes.get("notch_radius"), 4, 40, 16)
 
         beh = cfg["behavior"]
+        for key, default in (
+            ("hover_expand", True),
+            ("middle_click_play_pause", True),
+            ("scroll_invert", False),
+            ("scroll_wrap", True),
+            ("remember_last_page", True),
+            ("auto_hide_fullscreen", True),
+        ):
+            beh[key] = _strict_bool(beh.get(key), default)
         beh["hover_delay_ms"] = _clamp_int(beh.get("hover_delay_ms"), 0, 2000, 160)
-        beh["collapse_delay_ms"] = _clamp_int(beh.get("collapse_delay_ms"), 50, 3000, 450)
         auto_hide_mode = str(beh.get("auto_hide_mode", "hide")).lower()
         beh["auto_hide_mode"] = auto_hide_mode if auto_hide_mode in ("hide", "minimal") else "hide"
-        beh["scroll_invert"] = bool(beh.get("scroll_invert", False))
-        beh["scroll_wrap"] = bool(beh.get("scroll_wrap", True))
-        beh["remember_last_page"] = bool(beh.get("remember_last_page", True))
-        beh["last_page_id"] = str(beh.get("last_page_id", ""))
-        beh["scroll_smoothing"] = round(_clamp_float(beh.get("scroll_smoothing"), 0.0, 1.0, 0.55), 2)
+        beh["last_page_id"] = (
+            beh.get("last_page_id", "")[:64]
+            if isinstance(beh.get("last_page_id", ""), str)
+            else ""
+        )
+        beh["scroll_smoothing"] = round(_clamp_float(beh.get("scroll_smoothing"), 0.0, 1.0, 0.35), 2)
         beh["snap_strength"] = round(_clamp_float(beh.get("snap_strength"), 0.0, 1.0, 0.5), 2)
 
         anim = cfg["animation"]
@@ -462,24 +534,80 @@ class ConfigManager(QObject):
         anim["speed"] = round(_clamp_float(anim.get("speed"), 0.5, 2.0, 1.0), 2)
         anim["stiffness"] = _clamp_float(anim.get("stiffness"), 60.0, 900.0, 340.0)
         anim["damping"] = _clamp_float(anim.get("damping"), 6.0, 80.0, 28.0)
-        if anim.get("page_transition") not in ("slide_fade", "slide", "fade", "none"):
-            anim["page_transition"] = "slide_fade"
+        if anim.get("page_transition") not in ("shared_axis_y", "slide_fade", "slide", "fade", "none"):
+            anim["page_transition"] = "shared_axis_y"
         if anim.get("reduce_motion") not in ("auto", "on", "off"):
             anim["reduce_motion"] = "auto"
-        anim["active_glow"] = bool(anim.get("active_glow", True))
-
-        app_cfg["border"] = bool(app_cfg.get("border", True))
-
         debug = cfg.setdefault("debug", {})
-        debug["frame_stats"] = bool(debug.get("frame_stats", False))
-        debug["page_input"] = bool(debug.get("page_input", False))
+        debug["frame_stats"] = _strict_bool(debug.get("frame_stats"), False)
+        debug["page_input"] = _strict_bool(debug.get("page_input"), False)
 
         ind = cfg["indicators"]
-        ind["privacy_dots"] = bool(ind.get("privacy_dots", True))
-        ind["dnd_pill"] = bool(ind.get("dnd_pill", True))
-        ind["lock_keys_pill"] = bool(ind.get("lock_keys_pill", False))
+        ind["privacy_dots"] = _strict_bool(ind.get("privacy_dots"), True)
+        ind["dnd_pill"] = _strict_bool(ind.get("dnd_pill"), True)
+        ind["lock_keys_pill"] = _strict_bool(ind.get("lock_keys_pill"), False)
 
-        lyr = cfg.get("module_settings", {}).get("lyrics")
+        modules = cfg.get("modules")
+        if not isinstance(modules, dict):
+            modules = cfg["modules"] = copy.deepcopy(DEFAULT_CONFIG["modules"])
+        for list_key in ("enabled", "order"):
+            values = modules.get(list_key)
+            if not isinstance(values, list):
+                values = DEFAULT_CONFIG["modules"][list_key]
+            modules[list_key] = list(dict.fromkeys(
+                item for item in values if isinstance(item, str) and len(item) <= 64
+            ))
+
+        module_settings = cfg.get("module_settings")
+        if not isinstance(module_settings, dict):
+            module_settings = cfg["module_settings"] = copy.deepcopy(DEFAULT_CONFIG["module_settings"])
+        for module_id, settings in module_settings.items():
+            if isinstance(settings, dict) and "enabled" in settings:
+                default_enabled = bool(
+                    DEFAULT_CONFIG["module_settings"].get(module_id, {}).get("enabled", False)
+                )
+                settings["enabled"] = _strict_bool(settings["enabled"], default_enabled)
+
+        for module_id in ("lyrics", "weather"):
+            settings = module_settings.get(module_id)
+            if isinstance(settings, dict):
+                settings["network_enabled"] = _strict_bool(settings.get("network_enabled"), False)
+
+        clipboard = module_settings.get("clipboard")
+        if isinstance(clipboard, dict):
+            clipboard["persist_history"] = _strict_bool(clipboard.get("persist_history"), False)
+            clipboard["show_toast"] = _strict_bool(clipboard.get("show_toast"), True)
+            clipboard["max_items"] = _clamp_int(clipboard.get("max_items"), 5, 500, 40)
+            clipboard["max_image_kb"] = _clamp_int(clipboard.get("max_image_kb"), 64, 8192, 1024)
+
+        weather = module_settings.get("weather")
+        if isinstance(weather, dict):
+            city = weather.get("city", "Bengaluru")
+            if not isinstance(city, str):
+                city = "Bengaluru"
+            weather["city"] = " ".join(city.split())[:80] or "Local"
+            weather["latitude"] = _clamp_float(weather.get("latitude"), -90.0, 90.0, 12.9716)
+            weather["longitude"] = _clamp_float(weather.get("longitude"), -180.0, 180.0, 77.5946)
+            weather["refresh_minutes"] = _clamp_int(weather.get("refresh_minutes"), 5, 240, 30)
+            if weather.get("unit") not in ("celsius", "fahrenheit"):
+                weather["unit"] = "celsius"
+
+        timer_settings = module_settings.get("timer")
+        if isinstance(timer_settings, dict):
+            presets = timer_settings.get("presets_minutes", [1, 5, 15, 25])
+            if not isinstance(presets, list):
+                presets = [1, 5, 15, 25]
+            timer_settings["presets_minutes"] = [
+                _clamp_int(value, 1, 240, 5) for value in presets[:12]
+            ] or [1, 5, 15, 25]
+            timer_settings["pomodoro_work_min"] = _clamp_int(
+                timer_settings.get("pomodoro_work_min"), 1, 240, 25
+            )
+            timer_settings["pomodoro_break_min"] = _clamp_int(
+                timer_settings.get("pomodoro_break_min"), 1, 120, 5
+            )
+
+        lyr = module_settings.get("lyrics")
         if isinstance(lyr, dict):
             lyr["sync_offset_ms"] = _clamp_int(lyr.get("sync_offset_ms"), -2000, 2000, 0)
 
@@ -494,16 +622,9 @@ class ConfigManager(QObject):
             self._watcher.addPath(file_str)
 
     def _on_fs_event(self, _path: str) -> None:
-        if self._suppress_reload:
-            return
         self._ensure_watched()
         self._debounce.start()
 
     def _reload_from_disk(self) -> None:
-        if self._suppress_reload:
-            return
         self.load(initial=False)
         self._ensure_watched()
-
-    def _clear_suppress(self) -> None:
-        self._suppress_reload = False

@@ -12,7 +12,6 @@ from PySide6.QtGui import QDrag, QDragEnterEvent, QDropEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
-    QFileIconProvider,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -24,8 +23,9 @@ from PySide6.QtWidgets import (
 
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
-from edge_island.ui.widgets.icons import make_icon
-from edge_island.ui.widgets.scroll import configure_list_scrolling
+from edge_island.core.theme import THEME_COLORS
+from edge_island.ui.widgets.icons import make_icon, make_pixmap
+from edge_island.ui.widgets.scroll import RowLabel, add_empty_message, configure_list_scrolling
 
 log = get_logger("modules.file_tray")
 
@@ -77,7 +77,6 @@ class FileTrayModule(IslandModule):
         super().__init__()
         self._paths: list[str] = []
         self._tray_file: Optional[Path] = None
-        self._icon_provider = QFileIconProvider()
 
         self._expanded: Optional[QWidget] = None
         self._list: Optional[_DraggableFileList] = None
@@ -152,17 +151,21 @@ class FileTrayModule(IslandModule):
         self._count_lbl = QLabel("Drop files here or drag out")
         self._count_lbl.setProperty("muted", True)
 
-        add_btn = QPushButton("Add")
-        add_btn.setFixedHeight(22)
+        add_btn = QPushButton("+  Add files")
+        add_btn.setProperty("primary", True)
+        add_btn.setFixedHeight(26)
         add_btn.clicked.connect(self._browse_add)
 
         prune_btn = QPushButton("Prune")
-        prune_btn.setFixedHeight(22)
+        self._prune_btn = prune_btn
+        prune_btn.setFixedHeight(26)
         prune_btn.setToolTip("Remove entries whose file/folder no longer exists")
         prune_btn.clicked.connect(self.prune_missing)
 
         clr_btn = QPushButton("Clear")
-        clr_btn.setFixedHeight(22)
+        clr_btn.setProperty("destructive", True)
+        self._clear_btn = clr_btn
+        clr_btn.setFixedHeight(26)
         clr_btn.clicked.connect(self.clear_all)
 
         top.addWidget(self._count_lbl, 1)
@@ -172,6 +175,9 @@ class FileTrayModule(IslandModule):
         root.addLayout(top)
 
         self._list = _DraggableFileList()
+        self._list.setProperty("embeddedRows", True)
+        self._empty_hint = add_empty_message(self._list, self)
+        self._empty_hint.set_message("Drop files here", "Drag them out to share or move them later")
         self._list.dragEnterEvent = self._widget_drag_enter  # type: ignore[method-assign]
         self._list.dropEvent = self._widget_drop  # type: ignore[method-assign]
         self._list.itemDoubleClicked.connect(self._open_item)
@@ -200,15 +206,18 @@ class FileTrayModule(IslandModule):
         if self._list is None:
             return
         self._list.clear()
+        self._clear_btn.setEnabled(bool(self._paths))
+        self._prune_btn.setEnabled(bool(self._paths))
         if self._count_lbl:
-            self._count_lbl.setText(f"{len(self._paths)}/{MAX_TRAY_ITEMS} items (drag out to drop)")
+            self._count_lbl.setText(f"{len(self._paths)} / {MAX_TRAY_ITEMS} items")
+            self._count_lbl.setToolTip("Drag a file out of the tray to use it")
 
+        self._empty_hint.setVisible(not self._paths)
         if not self._paths:
-            self._list.addItem(QListWidgetItem("Drag files over the edge line or here to shelf them."))
             return
 
-        fg = str(self.ctx.theme.data.get("text_primary", "#FFFFFF")) if self.ctx else "#FFFFFF"
-        muted = str(self.ctx.theme.data.get("text_secondary", "#9A9A9A")) if self.ctx else "#9A9A9A"
+        palette = self.ctx.theme.page_data(self.id) if self.ctx else THEME_COLORS
+        fg, muted = palette["text_primary"], palette["text_secondary"]
 
         for p_str in self._paths:
             p = Path(p_str)
@@ -218,27 +227,36 @@ class FileTrayModule(IslandModule):
 
             row = QWidget()
             rlay = QHBoxLayout(row)
-            rlay.setContentsMargins(4, 2, 4, 2)
+            rlay.setContentsMargins(6, 4, 6, 4)
             rlay.setSpacing(6)
 
-            lbl = QLabel(p.name or p_str if exists else f"{p.name or p_str} (missing)")
+            symbol = QLabel()
+            icon = "folder" if exists and p.is_dir() else "file"
+            symbol.setPixmap(make_pixmap(icon, palette["accent"] if exists else muted, 18))
+            rlay.addWidget(symbol)
+            name = p.name or p_str
+            lbl = RowLabel(name if exists else f"{name} (missing)", keep_extension=True)
             lbl.setToolTip(p_str)
             if not exists:
                 lbl.setStyleSheet(f"color: {muted};")
             rlay.addWidget(lbl, 1)
 
             open_b = QPushButton("Open")
-            open_b.setFixedSize(44, 22)
+            open_b.setFixedSize(50, 24)
             open_b.setEnabled(exists)
             open_b.clicked.connect(lambda _=False, path=p_str: self._open_path(path))
 
             del_b = QPushButton("")
-            del_b.setFixedSize(24, 22)
+            del_b.setFixedSize(24, 24)
+            del_b.setProperty("destructive", True)
+            del_b.setToolTip("Remove from tray")
             del_b.setIcon(make_icon("close", fg, 12))
             del_b.clicked.connect(lambda _=False, path=p_str: self._remove_path(path))
 
-            rlay.addWidget(open_b)
-            rlay.addWidget(del_b)
+            for button in (open_b, del_b):
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.setAccessibleName(button.toolTip() or button.text())
+                rlay.addWidget(button)
 
             item.setSizeHint(row.sizeHint())
             self._list.addItem(item)
@@ -255,7 +273,7 @@ class FileTrayModule(IslandModule):
             if Path(path_str).exists():
                 os.startfile(path_str)
         except Exception:
-            log.warning("Could not open %s", path_str)
+            log.warning("Could not open selected tray file")
 
     def _remove_path(self, path_str: str) -> None:
         if path_str in self._paths:

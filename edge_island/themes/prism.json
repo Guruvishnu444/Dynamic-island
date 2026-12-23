@@ -1,0 +1,13 @@
+{
+  "name": "Prism",
+  "background": "#090A11",
+  "background_alt": "#131520",
+  "surface": "#202332",
+  "border": "#36394D",
+  "text_primary": "#F8F9FF",
+  "text_secondary": "#B5B9CE",
+  "accent": "#BEA5FF",
+  "danger": "#FF8291",
+  "opacity": 0.97,
+  "font_size_sm": 12
+}

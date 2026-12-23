@@ -12,7 +12,7 @@ from typing import Any, Optional
 import urllib.parse
 import urllib.request
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
+from edge_island.core.persistence import atomic_write_text
 from edge_island.ui.widgets.scroll import configure_list_scrolling
 
 log = get_logger("modules.lyrics")
@@ -36,20 +37,59 @@ _LRC_RE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\](.*)")
 def parse_lrc(lrc_text: str) -> list[tuple[float, str]]:
     """Parse LRC timestamped lines into sorted (seconds, text) tuples."""
     lines: list[tuple[float, str]] = []
-    for raw in lrc_text.splitlines():
+    for raw in lrc_text.splitlines()[:1500]:
         matches = _LRC_RE.findall(raw)
         if not matches:
             continue
-        text = raw.split("]")[-1].strip()
+        text = raw.split("]")[-1].strip()[:500]
         for m_str, s_str, _ in matches:
-            sec = int(m_str) * 60 + float(s_str)
+            if len(m_str) > 5 or len(s_str) > 5:
+                continue
+            minutes = int(m_str)
+            seconds = float(s_str)
+            if seconds >= 60 or minutes > 599:
+                continue
+            sec = minutes * 60 + seconds
             lines.append((sec, text or "♪"))
+            if len(lines) >= 1500:
+                break
     lines.sort(key=lambda x: x[0])
     return lines
 
 
+def validate_lyrics_payload(value: Any) -> dict[str, str] | None:
+    """Validate and bound the fields consumed from LRCLIB or its disk cache."""
+    if not isinstance(value, dict):
+        return None
+    lyrics: dict[str, str] = {}
+    for key in ("syncedLyrics", "plainLyrics"):
+        item = value.get(key)
+        if item is None:
+            item = ""
+        if not isinstance(item, str) or len(item) > 100_000:
+            return None
+        lyrics[key] = item.strip()
+    track = value.get("trackName", "Track")
+    if track is None:
+        track = "Track"
+    if not isinstance(track, str):
+        return None
+    lyrics["trackName"] = track.strip()[:256] or "Track"
+    return lyrics
+
+
 class _LyricsSignals(QObject):
     fetched = Signal(str, object)  # cache_key, dict | None
+
+    def __init__(self, module: "LyricsModule") -> None:
+        super().__init__()
+        self._module = module
+        self.fetched.connect(self._deliver)
+
+    @Slot(str, object)
+    def _deliver(self, cache_key: str, result: Any) -> None:
+        generation, data = result if isinstance(result, tuple) and len(result) == 2 else (-1, None)
+        self._module._on_fetched(cache_key, data, generation)
 
 
 class LyricsModule(IslandModule):
@@ -61,8 +101,7 @@ class LyricsModule(IslandModule):
 
     def __init__(self) -> None:
         super().__init__()
-        self._signals = _LyricsSignals()
-        self._signals.fetched.connect(self._on_fetched)
+        self._signals = _LyricsSignals(self)
 
         self._cache_dir: Optional[Path] = None
         self._current_key: str = ""
@@ -73,6 +112,9 @@ class LyricsModule(IslandModule):
         self._pos_mono: float = 0.0
         self._active_idx: int = -1
         self._expanded_visible: bool = False
+        self._stopped = True
+        self._network_generation = 0
+        self._network_enabled = False
 
         self._tick_timer = QTimer()
         self._tick_timer.setInterval(250)
@@ -86,6 +128,8 @@ class LyricsModule(IslandModule):
 
     def start(self, ctx: ModuleContext) -> None:
         self.ctx = ctx
+        self._stopped = False
+        self._network_enabled = bool(self.settings().get("network_enabled", False))
         data_dir = ctx.data_dir or ctx.app_dir
         self._cache_dir = data_dir / "lyrics_cache"
         self._cache_dir.mkdir(parents=True, exist_ok=True)
@@ -94,6 +138,8 @@ class LyricsModule(IslandModule):
 
     def stop(self) -> None:
         self._tick_timer.stop()
+        self._stopped = True
+        self._network_generation += 1
         if self.ctx:
             self.ctx.event_bus.unsubscribe("media_updated", self._on_media_updated)
             self.ctx.event_bus.unsubscribe("island_state_changed", self._on_state_changed)
@@ -151,6 +197,10 @@ class LyricsModule(IslandModule):
 
     def on_event(self, event: str, _data: Any) -> None:
         if event == "config_reloaded":
+            enabled = bool(self.settings().get("network_enabled", False))
+            if enabled != self._network_enabled:
+                self._network_enabled = enabled
+                self._network_generation += 1
             self._sync_net_btn()
 
     def _sync_net_btn(self) -> None:
@@ -225,9 +275,13 @@ class LyricsModule(IslandModule):
             cache_file = self._cache_dir / f"{cache_key}.json"
             if cache_file.exists():
                 try:
-                    data = json.loads(cache_file.read_text(encoding="utf-8"))
-                    self._apply_lyrics_payload(data, source="Cached")
-                    return
+                    if cache_file.stat().st_size <= 1_000_000:
+                        data = validate_lyrics_payload(
+                            json.loads(cache_file.read_text(encoding="utf-8"))
+                        )
+                        if data is not None:
+                            self._apply_lyrics_payload(data, source="Cached")
+                            return
                 except Exception:
                     pass
 
@@ -240,14 +294,17 @@ class LyricsModule(IslandModule):
         if self._status_lbl:
             self._status_lbl.setText(f"Searching LRCLIB for {title}...")
 
+        generation = self._network_generation
         threading.Thread(
             target=self._fetch_worker,
-            args=(cache_key, title, artist, album, duration),
+            args=(cache_key, title, artist, album, duration, generation),
             daemon=True,
+            name="EdgeIslandLyrics",
         ).start()
 
     def _fetch_worker(
-        self, cache_key: str, title: str, artist: str, album: str, duration: float
+        self, cache_key: str, title: str, artist: str, album: str, duration: float,
+        generation: int,
     ) -> None:
         params = {"track_name": title}
         if artist:
@@ -264,22 +321,26 @@ class LyricsModule(IslandModule):
         )
         try:
             with urllib.request.urlopen(req, timeout=6.0) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+                raw = resp.read(1_000_001)
+            if len(raw) > 1_000_000:
+                raise ValueError("lyrics response exceeds the 1 MB limit")
+            data = validate_lyrics_payload(json.loads(raw.decode("utf-8")))
         except Exception as exc:
-            log.debug("LRCLIB lookup failed for '%s': %s", title, exc)
+            log.debug("LRCLIB lookup failed (%s)", type(exc).__name__)
             data = None
 
-        if data and self._cache_dir is not None:
+        if data and self._cache_dir is not None and generation == self._network_generation and not self._stopped:
             try:
-                (self._cache_dir / f"{cache_key}.json").write_text(
-                    json.dumps(data, ensure_ascii=False), encoding="utf-8"
+                atomic_write_text(
+                    self._cache_dir / f"{cache_key}.json",
+                    json.dumps(data, ensure_ascii=False),
                 )
             except Exception:
                 pass
-        self._signals.fetched.emit(cache_key, data)
+        self._signals.fetched.emit(cache_key, (generation, data))
 
-    def _on_fetched(self, cache_key: str, data: Any) -> None:
-        if cache_key != self._current_key:
+    def _on_fetched(self, cache_key: str, data: Any, generation: int = 0) -> None:
+        if self._stopped or generation != self._network_generation or cache_key != self._current_key:
             return
         if not data:
             if self._status_lbl:
@@ -289,14 +350,17 @@ class LyricsModule(IslandModule):
         self._apply_lyrics_payload(data, source="LRCLIB")
 
     def _apply_lyrics_payload(self, data: dict[str, Any], source: str) -> None:
-        synced_raw = str(data.get("syncedLyrics") or "").strip()
-        plain_raw = str(data.get("plainLyrics") or "").strip()
+        data = validate_lyrics_payload(data) or {
+            "syncedLyrics": "", "plainLyrics": "", "trackName": "Track"
+        }
+        synced_raw = data["syncedLyrics"]
+        plain_raw = data["plainLyrics"]
         self._synced = parse_lrc(synced_raw) if synced_raw else []
         self._plain = plain_raw
         self._active_idx = -1
         if self._status_lbl:
             kind = "Synced" if self._synced else ("Plain" if self._plain else "Empty")
-            self._status_lbl.setText(f"{data.get('trackName', 'Track')} · {kind} ({source})")
+            self._status_lbl.setText(f"{data['trackName']} · {kind} ({source})")
         self._render_lyrics()
         self._sync_timer()
 
@@ -337,15 +401,15 @@ class LyricsModule(IslandModule):
                 break
         if idx != self._active_idx and 0 <= idx < self._list.count():
             self._active_idx = idx
-            accent = self.ctx.theme.color("accent") if self.ctx else None
+            primary = self.ctx.theme.color("text_primary") if self.ctx else None
             muted = self.ctx.theme.color("text_secondary") if self.ctx else None
             for i in range(self._list.count()):
                 it = self._list.item(i)
                 f = it.font()
                 f.setBold(i == idx)
                 it.setFont(f)
-                if i == idx and accent:
-                    it.setForeground(accent)
+                if i == idx and primary:
+                    it.setForeground(primary)
                 elif muted:
                     it.setForeground(muted)
             self._list.scrollToItem(self._list.item(idx), QListWidget.ScrollHint.PositionAtCenter)

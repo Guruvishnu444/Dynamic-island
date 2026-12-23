@@ -6,7 +6,6 @@ from typing import Any
 
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import (
-    QColor,
     QFont,
     QLinearGradient,
     QPainter,
@@ -16,7 +15,12 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QColorDialog, QPushButton, QWidget
 
-from edge_island.core.theme import contrast_text_for, qcolor_from_hex, qt_css_color
+from edge_island.core.theme import (
+    contrast_text_for,
+    qcolor_from_hex,
+    qt_css_color,
+)
+from edge_island.ui.widgets.icons import make_pixmap
 
 
 class ColorSwatchButton(QPushButton):
@@ -89,7 +93,7 @@ class ColorSwatchButton(QPushButton):
 
     def _pick(self) -> None:
         options = QColorDialog.ColorDialogOption.ShowAlphaChannel if self._allow_alpha else QColorDialog.ColorDialogOption(0)
-        chosen = QColorDialog.getColor(QColor(self._hex), self, "Select Color", options=options)
+        chosen = QColorDialog.getColor(qcolor_from_hex(self._hex), self, "Select Color", options=options)
         if chosen.isValid():
             self._hex = self._normalized_color(
                 f"#{chosen.red():02X}{chosen.green():02X}{chosen.blue():02X}{chosen.alpha():02X}"
@@ -107,13 +111,14 @@ class PillPreviewWidget(QWidget):
         super().__init__(parent)
         self.setMinimumHeight(82)
         self._bg = str(theme_tokens["background"])
-        self._border = str(theme_tokens["border"])
-        self._accent = str(theme_tokens["accent"])
         self._text = str(theme_tokens["text_primary"])
         self._text_muted = str(theme_tokens["text_secondary"])
+        self._accent = str(theme_tokens["accent"])
+        self._alert = str(theme_tokens["danger"])
         self._frame_top = str(theme_tokens["background_alt"])
         self._frame_bottom = str(theme_tokens["surface"])
         self._frame_border = str(theme_tokens["border"])
+        self._opacity = float(theme_tokens.get("opacity", 0.92))
         self._radius = 18
         self._notch = False
 
@@ -121,28 +126,23 @@ class PillPreviewWidget(QWidget):
         self,
         bg: str,
         border: str,
-        accent: str,
         text: str,
         radius: int,
         notch: bool,
-        accent_glow: str,
         text_muted: str | None = None,
-        border_enabled: bool = True,
-        glow_enabled: bool = False,
         frame_top: str | None = None,
         frame_bottom: str | None = None,
         frame_border: str | None = None,
+        accent: str | None = None,
+        alert: str | None = None,
     ) -> None:
         self._bg = bg
-        self._border = border
-        self._accent = accent
+        self._accent = accent or self._accent
+        self._alert = alert or self._alert
         self._text = text
         self._text_muted = text_muted or text
         self._radius = radius
         self._notch = notch
-        self._accent_glow = accent_glow
-        self._border_enabled = border_enabled
-        self._glow_enabled = glow_enabled
         self._frame_top = frame_top or bg
         self._frame_bottom = frame_bottom or bg
         self._frame_border = frame_border or border
@@ -154,13 +154,13 @@ class PillPreviewWidget(QWidget):
 
         backdrop_rect = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
         bg_grad = QLinearGradient(backdrop_rect.topLeft(), backdrop_rect.bottomRight())
-        bg_grad.setColorAt(0.0, QColor(self._frame_top))
-        bg_grad.setColorAt(1.0, QColor(self._frame_bottom))
+        bg_grad.setColorAt(0.0, qcolor_from_hex(self._frame_top))
+        bg_grad.setColorAt(1.0, qcolor_from_hex(self._frame_bottom))
 
         backdrop_path = QPainterPath()
         backdrop_path.addRoundedRect(backdrop_rect, 12.0, 12.0)
         p.fillPath(backdrop_path, bg_grad)
-        p.setPen(QPen(QColor(self._frame_border), 1.0))
+        p.setPen(QPen(qcolor_from_hex(self._frame_border), 1.0))
         p.drawPath(backdrop_path)
 
         w = min(252.0, float(self.width()) - 40.0)
@@ -172,30 +172,19 @@ class PillPreviewWidget(QWidget):
 
         path = self._pill_path(pill_rect, r, self._notch)
         p.setPen(Qt.PenStyle.NoPen)
-        p.fillPath(path, QColor(self._bg))
+        fill = qcolor_from_hex(self._bg, self._opacity)
+        p.fillPath(path, fill)
 
-        if self._glow_enabled:
-            glow = qcolor_from_hex(self._accent_glow)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(glow, 3.0))
-            p.drawPath(path)
-        if self._border_enabled:
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(QColor(self._border), 1.0))
-            p.drawPath(path)
-
-        # Indicator dot
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(self._accent))
-        p.drawEllipse(QRectF(x + 14.0, y + h / 2.0 - 4.0, 8.0, 8.0))
+        p.drawPixmap(round(x + 12), round(y + h / 2 - 8), make_pixmap("music", self._accent, 16))
+        p.drawPixmap(round(x + w - 78), round(y + h / 2 - 8), make_pixmap("pin_filled", self._alert, 16))
 
         # Preview text & mode label
         title_font = QFont(self.font())
         title_font.setWeight(QFont.Weight.DemiBold)
         p.setFont(title_font)
-        p.setPen(QColor(self._text))
+        p.setPen(qcolor_from_hex(self._text))
         p.drawText(
-            QRectF(x + 30.0, y, w - 88.0, h),
+            QRectF(x + 34.0, y, w - 116.0, h),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
             "Edge Island",
         )
@@ -203,7 +192,7 @@ class PillPreviewWidget(QWidget):
         mode_font = QFont(self.font())
         mode_font.setPointSize(max(8, mode_font.pointSize() - 1))
         p.setFont(mode_font)
-        p.setPen(QColor(self._text_muted))
+        p.setPen(qcolor_from_hex(self._text_muted))
         p.drawText(
             QRectF(x + w - 58.0, y, 44.0, h),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
