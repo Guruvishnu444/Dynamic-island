@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#040621">
+  <meta name="description" content="A slim, hover-to-open island for Windows 10 and 11. Control music, take notes, set timers and keep files handy at the edge of your screen.">
+  <title>Edge Island — A quieter Windows desktop</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" as="image" href="lake.webp">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="windows" viewBox="0 0 20 20"><path fill="currentColor" stroke="none" d="M1 1h8.5v8.5H1zm9.5 0H19v8.5h-8.5zM1 10.5h8.5V19H1zm9.5 0H19V19h-8.5z"/></symbol>
+    <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="5.8" cy="18.5" rx="3.2" ry="2.6"/><ellipse cx="17.8" cy="16.5" rx="3.2" ry="2.6"/></symbol>
+    <symbol id="note" viewBox="0 0 24 24"><path d="M14 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9zM14 21v-5q0-2 2-2h5M7 8h10M7 12h4"/></symbol>
+    <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8.5"/><path d="M10 2h4M12 14l3-4m3-2 2-2"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M7 3v4m10-4v4"/></symbol>
+    <symbol id="system" viewBox="0 0 24 24"><path d="M1 12h5l3-9 5 18 3-12 2 3h4"/></symbol>
+    <symbol id="clipboard" viewBox="0 0 24 24"><path d="M8 5H6a2 2 0 0 0-2 2v13q0 2 2 2h12q2 0 2-2V7q0-2-2-2h-2M8 12h8M8 16h5"/><rect x="8" y="2" width="8" height="5" rx="2"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M2 7q0-2 2-2h6l2 3h8q2 0 2 2v8q0 2-2 2H4q-2 0-2-2zM2 11h20"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="M4 5v14l11-7zM18 5v14" stroke-width="2.5" fill="currentColor"/></symbol>
+  </svg>
+  <main>
+    <div class="hero" id="top">
+      <header class="wrap">
+        <a href="#top" class="brand"><img src="mark.svg" width="33" height="33" alt="">Edge Island</a>
+        <nav aria-label="Main"><a href="#preview">Preview</a><a href="#setup">Setup</a><a href="#faq">FAQ</a></nav>
+        <a href="https://github.com/Guruvishnu444/Dynamic-island" class="github">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="none" fill="currentColor" d="M12 1a11 11 0 0 0-3.5 21.4c.6.1.8-.3.8-.6V20c-3.1.7-3.7-1.3-3.7-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.5 1.2 3.1.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 .9-.3 3.1 1.1a10 10 0 0 1 5.6 0C17 5.3 18 5.6 18 5.6c.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.3.8 1 .8 2v2.8c0 .3.2.7.8.6A11 11 0 0 0 12 1"/></svg>GitHub
+        </a>
+      </header>
+      <div class="intro">
+        <h1>Your desktop, <em>in flow.</em></h1>
+        <p>Music, notes, timers and more in one compact island. <br>Hover at the edge of your screen to open it.</p>
+        <a class="download" href="https://github.com/Guruvishnu444/Dynamic-island/releases/latest/download/EdgeIslandSetup.exe"><svg aria-hidden="true"><use href="#windows"/></svg>Download for Windows</a>
+        <div class="meta">Windows 10 &amp; 11 · 64-bit <span>•</span> <a href="https://github.com/Guruvishnu444/Dynamic-island/releases/latest">v1.0.0</a></div>
+      </div>
+      <section id="preview" aria-label="Interactive preview with sample data">
+        <div class="island">
+          <div class="pane" id="pane0" role="tabpanel" aria-label="Music">
+            <div class="track">
+              <div class="cover"></div>
+              <div><h3 id="title">Afterglow</h3><div id="artist">Sora Vale</div></div>
+              <div class="wave" aria-hidden="true"></div>
+            </div>
+            <div class="seek"><span id="elapsed">1:28</span><input type="range" aria-label="Preview song position" min="0" max="224" value="88"><span id="length">3:44</span></div>
+            <div class="controls">
+              <button id="previous" aria-label="Previous sample track"><svg><use href="#next"/></svg></button>
+              <button id="toggle" aria-label="Pause preview"><svg><use href="#pause"/></svg></button>
+              <button id="forward" aria-label="Next sample track"><svg><use href="#next"/></svg></button>
+            </div>
+          </div>
+          <div class="pane" id="pane1" role="tabpanel" aria-label="Sticky Notes" hidden>
+            <h3>Sticky Notes</h3>
+            <textarea aria-label="Try typing a sample note" maxlength="240" spellcheck="false">Ideas for the weekend&#10;Pack the camera, catch the sunrise.&#10;Make a playlist for the drive.</textarea>
+          </div>
+          <div class="pane focus" id="pane2" role="tabpanel" aria-label="Timer" hidden>
+            <h3>Focus timer</h3><output id="time">25:00</output>
+            <button id="start">Start</button><button id="reset">Reset</button>
+          </div>
+          <div class="pane" id="pane3" role="tabpanel" aria-label="Calendar" hidden>
+            <h3 id="date">Today</h3><p class="row"><time>09:00</time> Team check-in</p><p class="row"><time>16:30</time> Pick up prints</p>
+          </div>
+          <div class="pane" id="pane4" role="tabpanel" aria-label="System Info" hidden>
+            <h3>System Info</h3>
+            <div class="meters"><span style="--v:18%">18%<small>CPU</small></span><span style="--v:62%">62%<small>RAM</small></span><span style="--v:47%">47%<small>Disk</small></span></div>
+          </div>
+          <div class="pane" id="pane5" role="tabpanel" aria-label="Clipboard" hidden>
+            <h3>Clipboard</h3><p class="row">Meeting moved to 4 pm</p><p class="row">#B4ABFF</p>
+          </div>
+          <div class="pane" id="pane6" role="tabpanel" aria-label="File Tray" hidden>
+            <h3>File Tray</h3><p class="row"><svg><use href="#folder"/></svg>Lake photographs</p><p class="row"><svg><use href="#note"/></svg>Trip itinerary.pdf</p>
+          </div>
+          <div id="tabs" role="tablist" aria-label="Island tools"></div>
+        </div>
+        <div class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 7-6 2-3 7zM14 14l6 6"/></svg>Try the tabs <span>·</span> Interactive preview</div>
+      </section>
+    </div>
+    <section class="wrap split" id="setup">
+      <div><small>GETTING STARTED</small><h2>One hover <em>away.</em></h2><p>Leave the thin line at the top of your screen, or move it to another edge in Settings.</p></div>
+      <div class="steps">
+        <article><svg><use href="#windows"/></svg><h3>Install Edge Island</h3><p>Run EdgeIslandSetup.exe. Choose whether to launch at sign-in. Setup includes Python and adds a Start menu shortcut.</p></article>
+        <article><svg viewBox="0 0 24 24"><path d="M3 3h18M6 9l14 6-6 1-2 6z"/></svg><h3>Open the island</h3><p>Hover over the top-center line or press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd>. Scroll to switch tabs. Move away to tuck it back.</p></article>
+        <article><svg><use href="#music"/></svg><h3>Keep your view clear</h3><p>Music plays in the background. Album art stays inside the Music tab. Pin the island when you want the controls to stay open.</p></article>
+      </div>
+    </section>
+    <section class="wrap split" id="faq">
+      <div><small>FAQ</small><h2>Good to <em>know.</em></h2></div>
+      <div>
+        <details open><summary>Why might Windows block setup?</summary><p>This release has no Windows publisher certificate. If Windows blocks installation, keep your protections on. You can check the installer’s SHA-256 against the <a href="https://github.com/Guruvishnu444/Dynamic-island/releases/latest/download/SHA256SUMS.txt">published checksum</a>.</p></details>
+        <details><summary>How do updates work?</summary><p>The installed app checks GitHub after launch and daily. It verifies a signed release manifest and the installer checksum, then updates at your next launch. The tray menu lets you check and install sooner.</p></details>
+        <details><summary>Can I turn off automatic startup?</summary><p>Yes. Right-click the Edge Island icon in the Windows system tray and open Settings. Under Shell you can change startup and automatic updates independently.</p></details>
+        <details><summary>Can I use it offline?</summary><p>Notes, timers, calendar, file tray and system stats work offline. Updates and optional online features need internet access. Your notes and calendar are stored locally.</p></details>
+        <details><summary>Does this preview play music?</summary><p>The preview uses sample data and silent playback controls. The Windows app controls a compatible media player that’s already running on your laptop.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a class="brand" href="#top"><img src="mark.svg" alt="" width="27" height="27">Edge Island</a><a href="https://github.com/Guruvishnu444/Dynamic-island/releases/latest">Release notes</a><a href="https://github.com/Guruvishnu444/Dynamic-island/issues">Report a bug</a></footer>
+</body>
+</html>
