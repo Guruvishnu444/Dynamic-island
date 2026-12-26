@@ -59,6 +59,9 @@ const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   IslandMutex = 'Local\EdgeIsland_SingleInstance_Mutex';
 
+var
+  StartupLoaded: Boolean;
+
 function IsUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:EDGEUPDATE|0}') = '1';
@@ -69,9 +72,11 @@ begin
   Result := not IsUpdate and not WizardIsTaskSelected('startup');
 end;
 
-procedure InitializeWizard;
+procedure CurPageChanged(CurPageID: Integer);
 begin
-  if FileExists(ExpandConstant('{app}\installed.ini')) then
+  if (CurPageID <> wpSelectTasks) or StartupLoaded or WizardSilent then Exit;
+  StartupLoaded := True;
+  if FileExists(AddBackslash(WizardDirValue) + 'installed.ini') then
   begin
     if RegValueExists(HKCU, RunKey, 'EdgeIsland') then
       WizardSelectTasks('startup')
