@@ -46,11 +46,12 @@ class RingGauge(QProgressBar):
         size = min(self.width(), self.height(), self.sizeHint().height()) - 11
         ring = QRectF(0, 0, size, size)
         ring.moveCenter(center)
-        width = 6.0 if self._caption else 4.0
+        width = 5.0 if self._caption else 3.5
         track = QColor(start)
         track.setAlpha(40)
-        painter.setPen(QPen(track, width))
-        painter.drawEllipse(ring)
+        start_angle, sweep = (222, 264) if self._caption else (90, 360)
+        painter.setPen(QPen(track, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawArc(ring, start_angle * 16, -sweep * 16)
         fraction = (self.value() - self.minimum()) / max(1, self.maximum() - self.minimum())
         if not self._caption:
             fraction = 1.0 - fraction
@@ -59,7 +60,7 @@ class RingGauge(QProgressBar):
         gradient.setColorAt(1, end)
         painter.setPen(QPen(QBrush(gradient), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         if fraction > 0:
-            painter.drawArc(ring, 90 * 16, -round(360 * 16 * fraction))
+            painter.drawArc(ring, start_angle * 16, -round(sweep * 16 * fraction))
         if not self._caption:
             painter.drawPixmap(round(center.x() - 12), round(center.y() - 12), make_pixmap("timer", start, 24))
             return
@@ -68,8 +69,8 @@ class RingGauge(QProgressBar):
         font.setPixelSize(min(23, round(size * 0.25)))
         painter.setFont(font)
         painter.setPen(QColor(data["text_primary"]))
-        painter.drawText(ring.translated(0, -8), Qt.AlignmentFlag.AlignCenter, f"{self.value()}%")
+        painter.drawText(ring.translated(0, -4), Qt.AlignmentFlag.AlignCenter, f"{self.value()}%")
         font.setPixelSize(11)
         painter.setFont(font)
         painter.setPen(start)
-        painter.drawText(ring.translated(0, 13), Qt.AlignmentFlag.AlignCenter, self._caption.upper())
+        painter.drawText(ring.translated(0, 18), Qt.AlignmentFlag.AlignCenter, self._caption.upper())

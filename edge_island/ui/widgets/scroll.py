@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QAbstractItemView, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from edge_island.core.module_base import IslandModule
 from edge_island.core.theme import DEFAULT_THEME
+from edge_island.ui.widgets.icons import make_pixmap
 
 
 def configure_list_scrolling(view: QAbstractItemView) -> None:
@@ -49,51 +50,11 @@ class EmptyMessage(QWidget):
         self.setAccessibleDescription(detail)
         self.update()
 
-    def _illustration(self, p: QPainter, first: QColor, second: QColor) -> None:
-        # All three drawings use the same 52-pixel canvas.
-        gradient = QLinearGradient(-16, -19, 16, 19)
-        gradient.setColorAt(0, first.lighter(120))
-        gradient.setColorAt(1, second)
-        ink = QColor(19, 14, 31, 164)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(second.darker(158))
-        if self._owner.id == "file_tray":
-            p.drawRoundedRect(QRectF(-22, -12, 44, 29), 5, 5)
-            p.drawRoundedRect(QRectF(-22, -17, 21, 15), 4, 4)
-            p.setBrush(QColor("#F2FFEA"))
-            p.drawRoundedRect(QRectF(-17, -9, 34, 18), 3, 3)
-            p.setBrush(gradient)
-            p.drawRoundedRect(QRectF(-23, -5, 46, 23), 5, 5)
-            p.setPen(QPen(ink, 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.drawLine(-5, 3, 5, 3)
-        elif self._owner.id == "clipboard":
-            p.rotate(-8)
-            p.drawRoundedRect(QRectF(-16, -19, 32, 39), 5, 5)
-            p.rotate(13)
-            p.setBrush(gradient)
-            p.drawRoundedRect(QRectF(-15, -17, 32, 38), 5, 5)
-            p.setBrush(QColor(255, 255, 255, 218))
-            p.drawRoundedRect(QRectF(-6, -20, 14, 7), 3, 3)
-            p.setPen(QPen(ink, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            p.drawPolyline([QPointF(-6, 2), QPointF(-1, 7), QPointF(8, -3)])
-        else:
-            p.rotate(-14)
-            p.drawRoundedRect(QRectF(-20, -17, 34, 36), 5, 5)
-            p.rotate(21)
-            p.setBrush(gradient)
-            paper = QPainterPath()
-            paper.addRoundedRect(QRectF(-14, -19, 34, 37), 5, 5)
-            p.drawPath(paper)
-            p.setPen(QPen(ink, 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            for y, end in ((-7, 12), (0, 12), (7, 4)):
-                p.drawLine(-6, y, end, y)
-
     def paintEvent(self, event) -> None:
         owner = self._owner
         theme = owner.ctx.theme if owner.ctx else None
         data = theme.page_data(owner.id) if theme else DEFAULT_THEME
-        pair = theme.page_accents(owner.id) if theme else (data["accent"], data["accent"])
-        first, second = map(QColor, pair)
+        first = QColor(data["accent"])
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if owner.id == "file_tray":
@@ -103,14 +64,12 @@ class EmptyMessage(QWidget):
             edge.setAlpha(10)
             p.setBrush(edge)
             p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 14, 14)
-        show_art = self.height() >= 83
-        y = (self.height() - (88 if show_art else 38)) / 2
+        show_art = self.height() >= 74
+        y = (self.height() - (72 if show_art else 38)) / 2
         if show_art:
-            p.save()
-            p.translate(self.width()/2, y + 21)
-            self._illustration(p, first, second)
-            p.restore()
-            y += 50
+            icon = {"sticky_notes": "pages", "file_tray": "folder", "clipboard": "clipboard"}[owner.id]
+            p.drawPixmap(round(self.width() / 2 - 14), round(y), make_pixmap(icon, first, 28))
+            y += 34
         for text, color, size, weight in (
             (self._title, data["text_primary"], 14, QFont.Weight.DemiBold),
             (self._detail, data["text_secondary"], 12, QFont.Weight.Normal),

@@ -306,6 +306,7 @@ class _FeedbackButton(QPushButton):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setProperty("transport", True)
+        self.setProperty("primary", False)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._press_scale = 1.0
         self._animations_enabled = True
@@ -846,7 +847,7 @@ class MediaModule(IslandModule):
 
             # Top row: album art + track info + session switcher
             top = QHBoxLayout()
-            top.setSpacing(10)
+            top.setSpacing(13)
 
             self._e_art = QLabel("")
             self._e_art.setFixedSize(64, 64)
@@ -911,7 +912,7 @@ class MediaModule(IslandModule):
             self._title_slide_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
             self._title_slide_animation.valueChanged.connect(self._e_title.set_slide_offset)
 
-            self._e_artist = _MarqueeLabel("Play audio in Spotify, Chrome, VLC, etc.")
+            self._e_artist = _MarqueeLabel("Play a song or video to see controls here.")
             self._e_artist.setProperty("muted", True)
             self._e_artist.setMinimumWidth(0)
             self._e_artist.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -984,7 +985,7 @@ class MediaModule(IslandModule):
 
             # Transport controls
             ctrls = QHBoxLayout()
-            ctrls.setSpacing(8)
+            ctrls.setSpacing(13)
             self._e_shuffle = _FeedbackButton()
             self._e_shuffle.setFixedSize(36, 32)
             self._e_shuffle.setCheckable(True)
@@ -997,7 +998,7 @@ class MediaModule(IslandModule):
             self._e_prev.clicked.connect(lambda: self._dispatch_control("prev"))
 
             self._e_play = _FeedbackButton()
-            self._e_play.setFixedSize(64, 36)
+            self._e_play.setFixedSize(54, 36)
             self._e_play.setIconSize(QSize(20, 20))
             self._e_play.setProperty("primary", True)
             self._e_play.setToolTip("Play / Pause")
@@ -1735,7 +1736,7 @@ class MediaModule(IslandModule):
         return result
 
     @staticmethod
-    def _record_cover(size: int, radius: int, colors: tuple[str, str], dpr: float) -> QPixmap:
+    def _waveform_cover(size: int, radius: int, colors: tuple[str, str], dpr: float) -> QPixmap:
         """Fallback cover drawn once per scale and palette."""
         pixels = round(size * dpr)
         art = QPixmap(pixels, pixels)
@@ -1744,29 +1745,13 @@ class MediaModule(IslandModule):
         p = QPainter(art)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         a, b = map(QColor, colors)
-        base = QLinearGradient(0, 0, size, size)
-        base.setColorAt(0, a.lighter(108))
-        base.setColorAt(1, b)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(base)
+        p.setBrush(QColor("#222224"))
         p.drawRoundedRect(QRectF(0, 0, size, size), radius, radius)
-        p.translate(size/2, size/2)
-        p.scale(size/64, size/64)
-        vinyl = QLinearGradient(-23, -22, 23, 22)
-        for pos, color in ((0, "#151025"), (0.24, "#493C64"), (0.51, "#100B1E"),
-                           (0.76, "#342840"), (1, "#100A1C")):
-            vinyl.setColorAt(pos, QColor(color))
-        p.setBrush(vinyl)
-        p.drawEllipse(QRectF(-26, -26, 52, 52))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(255, 255, 255, 36), 0.6))
-        for r in (13, 16, 19, 22, 25):
-            p.drawEllipse(QRectF(-r, -r, r*2, r*2))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(b)
-        p.drawEllipse(QRectF(-9, -9, 18, 18))
-        p.setBrush(QColor("#151025"))
-        p.drawEllipse(QRectF(-2, -2, 4, 4))
+        p.scale(size / 64, size / 64)
+        for i, h in enumerate((7, 16, 34, 24, 13, 30, 40, 19, 8)):
+            p.setBrush(a if i < 5 else b)
+            p.drawRoundedRect(QRectF(10 + 5*i, 32 - h/2, 3.5, h), 1.75, 1.75)
         p.end()
         return art
 
@@ -1797,7 +1782,7 @@ class MediaModule(IslandModule):
                 image, size, label.devicePixelRatioF(), radius, vinyl, rotation, neutral, card
             ))
         else:
-            label.setPixmap(self._record_cover(size, radius, colors, label.devicePixelRatioF()))
+            label.setPixmap(self._waveform_cover(size, radius, colors, label.devicePixelRatioF()))
 
     def _animations_enabled(self) -> bool:
         media = self.settings()
@@ -1993,7 +1978,7 @@ class MediaModule(IslandModule):
                 self._e_app_icon.setToolTip("Source application")
                 self._e_app_icon.show()
 
-            full_title = s.title or "Ready to play"
+            full_title = s.title or "Nothing playing"
             exp_width = int(self.ctx.config.get("sizes", "expanded_width", default=464)) if self.ctx else 464
             self._e_title.set_marquee_text(full_title)
             self._e_title.setToolTip(full_title)
@@ -2004,7 +1989,7 @@ class MediaModule(IslandModule):
                 lambda text: self._e_artist.fontMetrics().horizontalAdvance(text),
                 second_width,
             )
-            line = sub or ("Start a song or video in your favorite app" if not s.title else "")
+            line = sub or ("Play a song or video to see controls here." if not s.title else "")
             self._e_artist.set_marquee_text(line)
             self._e_artist.setToolTip(sub)
             marquee_active = (

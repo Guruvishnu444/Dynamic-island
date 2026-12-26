@@ -20,7 +20,7 @@ The one-time `--init` option is only for a new distribution without a public key
 
 ## Publish a stable release
 
-1. Test the new build and push the release source to main. Create a GitHub release draft with a tag like `v1.0.1` pointing to the tested commit.
+1. Test the new build and push the release source to main. Create a GitHub release draft with a tag like `v1.1.0` pointing to the tested commit.
 2. Attach exactly `EdgeIslandSetup.exe`, `EdgeIsland-update.json` and `SHA256SUMS.txt` from the installer directory. Check the uploaded asset sizes and digests.
 3. Run **Verify Edge Island installer** in GitHub Actions with the installer asset ID and SHA-256 from the local build. The Windows runner verifies the asset, sign-in registration, upgrade restart, startup opt-out and uninstall. When a draft is inaccessible to the runner, use a pre-release before promoting the tested build.
 4. Publish the verified release as latest. Verify the download and signed metadata via `releases/latest/download/`. Never change the bytes of an existing release. Use a new version for fixes.

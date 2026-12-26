@@ -27,7 +27,7 @@ The installer has no Windows publisher certificate. If Windows Application Contr
 ## Features
 
 - **Always-Visible Edge Blade + Spring Pop-Up**:
-  - The rounded `120×4 px` line sits flush against the screen edge. Move the pointer all the way to the edge over the line and pause to open the island. Moving away before the reveal delay ends cancels the hover. Settings → Style lets you adjust the length, thickness, offset, and color. Hiding the line keeps a `14 px` invisible target at the screen edge.
+  - The rounded `120×4 px` line sits flush against the screen edge. Move the pointer all the way to the edge over the line and pause to open the island. Moving away before the reveal delay ends cancels the hover. Settings → Appearance lets you adjust the length, thickness, offset, and color. Hiding the line keeps a `14 px` invisible target at the screen edge.
   - Hover reveals with true damped spring physics (`Smooth`, `Snappy` 340/28, `Bouncy`, speed multiplier `0.5–2.0`, Windows 11 EcoQoS throttling disabled only while animating).
   - Supports `primary`, `follow_mouse`, or indexed monitor; `top` / `bottom` / `left` / `right` dock sides; `pill`, `notch`, or `rounded-rect` shapes; scale `0.80–1.30`; and `X/Y` offsets.
 - **Scroll & Page Navigation**:
@@ -35,8 +35,8 @@ The installer has no Windows publisher certificate. If Windows Application Contr
   - With the island focused, use `Ctrl+Tab` or `Ctrl+Shift+Tab` to move between pages, `Ctrl+1` through `Ctrl+9` to jump directly, and `Esc` to collapse.
   - Adjust transitions, smoothing, snap strength, and reduced motion in Settings → Pages.
 - **Themes & Appearance**:
-  - **Prism** is the default theme. The 464 × 220 panel blends between page colors as you switch tabs. Music uses lavender and pink, Notes uses gold and peach, Timer uses cyan and blue, Calendar uses coral and apricot, System Info uses mint and teal, Clipboard uses sky blue and periwinkle, and File Tray uses lime and gold.
-  - In Settings → Style, you can change the Music accent or switch to **Midnight Blue** (`default`) for a single accent across pages. The collapsed edge line has a separate color setting.
+  - **Prism** keeps the compact 464 × 220 panel matte black. The selected tool and its controls use orange, gold, blue, coral, mint, violet or lime. Existing custom palettes are preserved.
+  - In Settings → Appearance, you can change the Music accent or switch to **Midnight Blue** (`default`) for a single accent across pages. The collapsed edge line has a separate color setting.
 - **Built-in Modules (Default Page Order)**:
   - Music playback leaves the edge line in place. Open the Music tab for artwork, track details and playback controls.
   - `media`: SMTC chain (`winrt` -> `winsdk` -> signed hidden `powershell.exe` WindowsRuntime `AsTask` JSON-lines helper -> Win32 media keys with one-time notice).

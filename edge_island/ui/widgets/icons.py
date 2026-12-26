@@ -32,7 +32,15 @@ def make_pixmap(name: str, color: str | QColor, size: int = 16) -> QPixmap:
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
 
-    if name == "chevron_left":
+    if name == "island":
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(c)
+        p.drawRoundedRect(QRectF(0, s * .16, s, s * .68), s * .34, s * .34)
+        p.setBrush(QColor("#121212"))
+        for i, length in enumerate((.18, .40, .27)):
+            p.drawRoundedRect(QRectF(s * (.28 + i * .17), s * (.5 - length / 2),
+                                     s * .1, s * length), s * .05, s * .05)
+    elif name == "chevron_left":
         p.drawPolyline([QPointF(s * 0.62, s * 0.24), QPointF(s * 0.34, s * 0.50), QPointF(s * 0.62, s * 0.76)])
     elif name == "chevron_right":
         p.drawPolyline([QPointF(s * 0.38, s * 0.24), QPointF(s * 0.66, s * 0.50), QPointF(s * 0.38, s * 0.76)])

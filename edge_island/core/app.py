@@ -44,6 +44,21 @@ from edge_island.core.winutil import (
 log = get_logger("app")
 
 
+LEGACY_PRISM = {
+    "name": "Prism",
+    "background": "#090A11",
+    "background_alt": "#131520",
+    "surface": "#202332",
+    "border": "#36394D",
+    "text_primary": "#F8F9FF",
+    "text_secondary": "#B5B9CE",
+    "accent": "#BEA5FF",
+    "danger": "#FF8291",
+    "opacity": 0.97,
+    "font_size_sm": 12
+}
+
+
 class EdgeIslandApp(QObject):
     """Top-level lifecycle controller for Edge Island."""
 
@@ -205,6 +220,15 @@ class EdgeIslandApp(QObject):
                 shutil.copy2(prism, self.themes_dir / prism.name)
             except OSError:
                 log.warning("Could not install the Prism theme")
+        user_prism = self.themes_dir / prism.name
+        if user_prism.is_file() and prism.is_file():
+            # Only replace the exact palette shipped in 1.0.1. Keep user edits.
+            try:
+                saved = json.loads(user_prism.read_text(encoding="utf-8"))
+                if saved == LEGACY_PRISM:
+                    atomic_write_text(user_prism, prism.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                log.warning("Could not refresh the built-in Prism palette")
         if not user_default_theme.exists():
             try:
                 shutil.copytree(self.app_dir / "themes", self.themes_dir, dirs_exist_ok=True)

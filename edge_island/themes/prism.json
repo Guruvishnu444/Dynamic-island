@@ -1,13 +1,13 @@
 {
   "name": "Prism",
-  "background": "#090A11",
-  "background_alt": "#131520",
-  "surface": "#202332",
-  "border": "#36394D",
-  "text_primary": "#F8F9FF",
-  "text_secondary": "#B5B9CE",
-  "accent": "#BEA5FF",
-  "danger": "#FF8291",
-  "opacity": 0.97,
+  "background": "#0D0D0E",
+  "background_alt": "#19191A",
+  "surface": "#272729",
+  "border": "#3C3C3F",
+  "text_primary": "#FAFAF9",
+  "text_secondary": "#B3B3B7",
+  "accent": "#FF915C",
+  "danger": "#FF8186",
+  "opacity": 1.0,
   "font_size_sm": 12
 }

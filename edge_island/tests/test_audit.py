@@ -799,3 +799,40 @@ def test_settings_online_artwork_note_is_not_clipped(tmp_path: Path) -> None:
     assert note.height() >= note.heightForWidth(note.width())
 
     window.close()
+
+
+def test_prism_upgrade_preserves_an_edited_theme(tmp_path: Path) -> None:
+    import json
+    from edge_island.core.app import LEGACY_PRISM
+
+    controller = EdgeIslandApp(_qt_app(), app_dir=Path(__file__).resolve().parents[1], data_dir=tmp_path)
+    target = tmp_path / "themes" / "prism.json"
+    target.parent.mkdir()
+    try:
+        target.write_text(json.dumps(LEGACY_PRISM), encoding="utf-8")
+        controller._prepare_user_state()
+        updated = json.loads(target.read_text(encoding="utf-8"))
+        assert updated["accent"] == "#FF915C"
+        custom = {**LEGACY_PRISM, "accent": "#6CDDEF"}
+        target.write_text(json.dumps(custom), encoding="utf-8")
+        controller._prepare_user_state()
+        assert json.loads(target.read_text(encoding="utf-8")) == custom
+    finally:
+        controller._cleanup()
+
+
+def test_settings_sidebar_and_preview_follow_selection(tmp_path: Path) -> None:
+    app = _qt_app()
+    bus = EventBus()
+    window = SettingsWindow(ConfigManager(tmp_path / "config.json", bus), ThemeManager(tmp_path / "themes", bus), bus)
+    try:
+        window.show()
+        for i in range(window._sections.count()):
+            window._sections.setCurrentRow(i)
+            app.processEvents()
+            assert window._tabs.currentIndex() == i
+            assert window._heading.text() == window._sections.item(i).text()
+            assert window._preview.isVisible() == (window._heading.text() == "Appearance")
+        assert window._sections.count() == 6
+    finally:
+        window.close()

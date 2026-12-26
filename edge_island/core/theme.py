@@ -36,13 +36,13 @@ THEME_COLORS: dict[str, str] = {
 
 # Each pair supplies a foreground accent and the other end of the gradient.
 PAGE_ACCENTS = {
-    "media": ("#BEA5FF", "#FF83C5"),
-    "sticky_notes": ("#FFD477", "#FF9664"),
-    "timer": ("#62E8FF", "#6398FF"),
-    "calendar": ("#FF8B94", "#FFAE74"),
-    "system_stats": ("#69F0BD", "#42C6D4"),
-    "clipboard": ("#85BDFF", "#AD95FF"),
-    "file_tray": ("#C0ED7B", "#FFCF73"),
+    "media": ("#FF915C", "#FFBB83"),
+    "sticky_notes": ("#FFCF67", "#FFE099"),
+    "timer": ("#78CEFF", "#91A8FF"),
+    "calendar": ("#FF8382", "#FFAB94"),
+    "system_stats": ("#58DFBB", "#73D8DC"),
+    "clipboard": ("#BAA6FF", "#95B6FF"),
+    "file_tray": ("#BADF75", "#D1EA9F"),
     "lyrics": ("#FF9FD9", "#A99BFF"),
     "weather": ("#91E1FF", "#FFD379"),
     "notifications": ("#FFB18A", "#FC86B6"),
@@ -265,16 +265,8 @@ class ThemeManager(QObject):
         """Derive local colors without changing the theme while two pages are visible."""
         if self.current_name != "prism" or page_id not in PAGE_ACCENTS:
             return self.data
-        first, second = self.page_accents(page_id)
-        primary = qcolor_from_hex(first)
-        return {
-            **self.data,
-            "accent": first,
-            "surface": blend_color(self.color("background"), primary, 0.13).name(),
-            "border": blend_color(self.color("background"), primary, 0.28).name(),
-            "background_alt": blend_color(self.color("background"), qcolor_from_hex(second), 0.075).name(),
-            "text_secondary": blend_color(self.color("text_secondary"), primary, 0.19).name(),
-        }
+        first, _ = self.page_accents(page_id)
+        return {**self.data, "accent": first}
 
     def export_theme(self, dest: Path) -> None:
         """Export current theme JSON to a user-specified file."""
@@ -340,18 +332,14 @@ class ThemeManager(QObject):
         }
         accent_css = qt_css_color(str(d["accent"]))
         accent = qcolor_from_hex(data["accent"])
-        second = qcolor_from_hex(self.page_accents(page_id)[1])
         highlight = accent_css
-        if accent != second:
-            highlight = (f"qlineargradient(x1:0, y1:0, x2:1, y2:0.45, "
-                         f"stop:0 {accent.name()}, stop:1 {second.name()})")
         danger = self.color("danger")
         danger_bg = f"rgba({danger.red()}, {danger.green()}, {danger.blue()}, 32)"
         danger_hover = f"rgba({danger.red()}, {danger.green()}, {danger.blue()}, 56)"
         primary_text = contrast_text_for(str(data["accent"]))
         hover_color = self.color("text_primary")
         hover_bg = f"rgba({hover_color.red()}, {hover_color.green()}, {hover_color.blue()}, 36)"
-        active_bg = f"rgba({accent.red()}, {accent.green()}, {accent.blue()}, 46)"
+        active_bg = f"rgba({accent.red()}, {accent.green()}, {accent.blue()}, 35)"
         border_css = d["border"]
         selection_css = active_bg
         disabled_bg = d["background_alt"]
@@ -457,13 +445,13 @@ class ThemeManager(QObject):
             color: {d['text_primary']};
         }}
         QPushButton[flatHeader="true"]:checked {{
-            background-color: {danger_bg};
+            background-color: {active_bg};
         }}
         QPushButton[destructive="true"]:enabled {{
             background-color: {danger_bg};
             color: {d['danger']};
         }}
-        QPushButton[destructive="true"]:hover:enabled, QPushButton[flatHeader="true"]:checked:hover {{
+        QPushButton[destructive="true"]:hover:enabled {{
             background-color: {danger_hover};
         }}
         QPushButton[destructive="true"]:pressed:enabled {{
@@ -485,6 +473,18 @@ class ThemeManager(QObject):
             padding: 0;
             border-radius: 16px;
         }}
+        QPushButton[transport="true"][primary="true"] {{
+            border-radius: 18px;
+        }}
+        QPushButton[transport="true"][primary="false"] {{
+            background: transparent;
+        }}
+        QPushButton[transport="true"][primary="false"]:hover:enabled {{
+            background: {d["surface"]};
+        }}
+        QPushButton[transport="true"]:pressed:enabled {{
+            background: {active_bg};
+        }}
         QPushButton[small="true"] {{
             padding: 0px 8px;
             font-size: {int(d['font_size_sm']) + 1}px;
@@ -492,9 +492,9 @@ class ThemeManager(QObject):
         }}
         QPushButton[small="true"]:checked:enabled {{
             background-color: {active_bg};
-            border: 1px solid {accent_css};
-            color: {d['text_primary']};
-            padding: 0px 7px;
+            color: {accent_css};
+            font-weight: 600;
+            border: none;
         }}
         QProgressBar {{
             background-color: {d['surface']};
@@ -624,7 +624,6 @@ class ThemeManager(QObject):
         }
         border_css = d["border"]
         card_bg = d["background_alt"]
-        check_hover = d["surface"]
         base = self.build_widget_stylesheet()
         return base + f"""
         QWidget#SettingsRoot {{
@@ -648,57 +647,48 @@ class ThemeManager(QObject):
         QWidget#SettingsRoot QDoubleSpinBox:focus {{
             border: 1.5px solid {d['accent']};
         }}
-        QFrame#HeaderBar, QFrame#FooterBar {{
+        QFrame#SettingsRail {{
             background-color: {card_bg};
-            border: 1px solid {border_css};
-            border-radius: 12px;
+        }}
+        QLabel#BrandName {{
+            font-size: 17px;
+            font-weight: 600;
+        }}
+        QListWidget#Sections {{
+            background-color: transparent;
+            border: none;
+            padding: 0;
+            outline: none;
+        }}
+        QListWidget#Sections::item {{
+            min-height: 40px;
+            padding: 0 8px;
+            margin: 2px 0;
+            color: {d['text_secondary']};
+            border-radius: 9px;
+        }}
+        QListWidget#Sections::item:hover {{
+            color: {d['text_primary']};
+            background-color: {d['surface']};
+        }}
+        QListWidget#Sections::item:selected {{
+            color: {d['accent']};
+            background-color: {d['surface']};
+        }}
+        QFrame#FooterBar {{
+            border-top: 1px solid {border_css};
         }}
         QLabel#SettingsTitle {{
-            font-size: {int(d['font_size_lg']) + 2}px;
+            font-size: 23px;
             font-weight: 600;
-            color: {d['text_primary']};
         }}
         QLabel#SectionDesc {{
             color: {d['text_secondary']};
-            font-size: {d['font_size_sm']}px;
-        }}
-        QFrame#WelcomeHero {{
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                stop:0 {card_bg}, stop:0.64 {d['surface']}, stop:1 {d['background_alt']});
-            border: 1px solid {border_css};
-            border-radius: 16px;
-        }}
-        QLabel#WelcomeKicker {{
-            color: {d['accent']};
-            font-size: {d['font_size_sm']}px;
-            font-weight: 700;
-            letter-spacing: 1px;
-        }}
-        QLabel#WelcomeHeroTitle {{
-            color: {d['text_primary']};
-            font-size: {int(d['font_size_lg']) + 5}px;
-            font-weight: 600;
-        }}
-        QPushButton#WelcomeCard {{
-            background-color: {card_bg};
-            color: {d['text_primary']};
-            border: 1px solid {border_css};
-            border-radius: 13px;
-            text-align: left;
-            padding: 0px;
-        }}
-        QPushButton#WelcomeCard:hover {{
-            background-color: {d['surface']};
-            border-color: {border_css};
-            color: {d['text_primary']};
-        }}
-        QPushButton#WelcomeCard:pressed {{
-            background-color: {d['surface']};
-            border-color: {border_css};
+            font-size: 12px;
         }}
         QGroupBox {{
             background-color: {card_bg};
-            border: 1px solid {border_css};
+            border: none;
             border-radius: 12px;
             margin-top: 10px;
             padding: 14px 12px 12px 12px;
@@ -710,37 +700,9 @@ class ThemeManager(QObject):
             subcontrol-position: top left;
             left: 12px;
             padding: 0 6px;
-            background-color: {d['background']};
+            background-color: {card_bg};
             border-radius: 4px;
             color: {d['text_primary']};
-        }}
-        QTabWidget::pane {{
-            border: none;
-            background: transparent;
-            margin-top: 6px;
-        }}
-        QTabBar {{
-            background: transparent;
-        }}
-        QTabBar::tab {{
-            background-color: {card_bg};
-            color: {d['text_secondary']};
-            border: 1px solid {border_css};
-            border-radius: 9px;
-            padding: 7px 6px;
-            margin-right: 4px;
-            font-weight: 500;
-        }}
-        QTabBar::tab:hover {{
-            background-color: {d['surface']};
-            color: {d['text_primary']};
-            border-color: {border_css};
-        }}
-        QTabBar::tab:selected {{
-            background-color: {d['surface']};
-            border-color: {d['accent']};
-            color: {d['text_primary']};
-            font-weight: 600;
         }}
         QCheckBox {{
             spacing: 8px;
@@ -750,22 +712,19 @@ class ThemeManager(QObject):
             color: {d['text_secondary']};
         }}
         QCheckBox::indicator {{
-            width: 17px;
-            height: 17px;
-            border-radius: 5px;
-            border: 1.5px solid {border_css};
-            background-color: {d['surface']};
+            width: 34px;
+            height: 20px;
+            border-radius: 10px;
+            background-color: {border_css};
         }}
         QCheckBox::indicator:hover {{
-            border-color: {border_css};
-            background-color: {check_hover};
+            background-color: {d['text_secondary']};
         }}
         QCheckBox::indicator:checked {{
             background-color: {d['accent']};
-            border-color: {d['accent']};
         }}
         QCheckBox:focus {{
-            color: {d['text_primary']};
+            color: {d['accent']};
         }}
         QPushButton[primary="true"] {{
             font-weight: 600;

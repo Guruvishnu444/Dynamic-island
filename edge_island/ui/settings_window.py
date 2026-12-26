@@ -9,7 +9,8 @@ import subprocess
 import sys
 from typing import Any, Optional
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -30,7 +31,9 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
-    QTabWidget,
+    QStackedWidget,
+    QStyle,
+    QStyleOptionButton,
     QVBoxLayout,
     QWidget,
 )
@@ -47,7 +50,7 @@ from edge_island.core.event_bus import EventBus
 from edge_island.core.hotkeys import HotkeyManager
 from edge_island.core.module_loader import ModuleLoader
 from edge_island.core.persistence import atomic_write_text
-from edge_island.core.theme import THEME_COLORS, ThemeManager, qt_css_color
+from edge_island.core.theme import THEME_COLORS, ThemeManager, contrast_text_for
 from edge_island import __version__
 from edge_island.core.updates import installed
 from edge_island.core.winutil import get_app_dir, get_auto_start, get_data_dir, set_auto_start
@@ -63,6 +66,26 @@ def _startup_command() -> str:
     launcher = pythonw if pythonw.exists() else Path(sys.executable)
     main_py = get_app_dir() / "main.py"
     return subprocess.list2cmdline([str(launcher), str(main_py)])
+
+
+class PreferenceSwitch(QCheckBox):
+    """Keep native checkbox semantics and give the thumb a distinct on/off position."""
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        rect = QRectF(self.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, opt, self))
+        right = self.isChecked() != self.isRightToLeft()
+        size = rect.height() - 6
+        x = rect.right() - size - 3 if right else rect.left() + 3
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(self.property("thumbOn") if self.isChecked() else self.property("thumbOff")))
+        if not self.isEnabled():
+            painter.setOpacity(0.6)
+        painter.drawEllipse(QRectF(x, rect.top() + 3, size, size))
 
 
 class SettingsWindow(QWidget):
@@ -87,74 +110,78 @@ class SettingsWindow(QWidget):
 
         self.setObjectName("SettingsRoot")
         self.setWindowTitle("Edge Island Settings")
-        self.resize(670, 700)
-        self.setMinimumSize(520, 460)
+        self.resize(820, 630)
+        self.setMinimumSize(680, 440)
 
         self._status_clear_timer = QTimer(self)
         self._status_clear_timer.setSingleShot(True)
         self._status_clear_timer.setInterval(2600)
         self._status_clear_timer.timeout.connect(lambda: self._status_lbl.setText(""))
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(16, 16, 16, 16)
-        root.setSpacing(12)
-
-        # Header bar
-        header_bar = QFrame(self)
-        header_bar.setObjectName("HeaderBar")
-        hbar_lay = QHBoxLayout(header_bar)
-        hbar_lay.setContentsMargins(14, 10, 14, 10)
-        hbar_lay.setSpacing(10)
-
-        title_col = QVBoxLayout()
-        title_col.setSpacing(2)
-        title_lbl = QLabel("Edge Island Settings", header_bar)
-        title_lbl.setObjectName("SettingsTitle")
-        sub_lbl = QLabel(
-            "Configure edge blade, scroll pages, sticky notes, themes, and hotkeys.",
-            header_bar,
-        )
-        sub_lbl.setObjectName("SectionDesc")
-        title_col.addWidget(title_lbl)
-        title_col.addWidget(sub_lbl)
-
-        self._theme_badge = QLabel("", header_bar)
+        shell = QHBoxLayout(self)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        rail = QFrame(self)
+        rail.setObjectName("SettingsRail")
+        rail.setFixedWidth(180)
+        nav = QVBoxLayout(rail)
+        nav.setContentsMargins(12, 24, 12, 18)
+        nav.setSpacing(8)
+        brand = QHBoxLayout()
+        brand.setContentsMargins(9, 0, 0, 16)
+        self._brand = QLabel()
+        brand.addWidget(self._brand)
+        name = QLabel("Edge Island")
+        name.setObjectName("BrandName")
+        brand.addWidget(name, 1)
+        nav.addLayout(brand)
+        self._sections = QListWidget(rail)
+        self._sections.setObjectName("Sections")
+        self._sections.setAccessibleName("Settings sections")
+        self._sections.setIconSize(QSize(19, 19))
+        self._sections.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._sections.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        nav.addWidget(self._sections, 1)
+        self._theme_badge = QLabel()
         self._theme_badge.setObjectName("SectionDesc")
-        hbar_lay.addLayout(title_col, 1)
-        hbar_lay.addWidget(self._theme_badge)
-        root.addWidget(header_bar)
+        self._theme_badge.setIndent(10)
+        nav.addWidget(self._theme_badge)
+        shell.addWidget(rail)
 
-        # Live preview banner
-        self._preview = PillPreviewWidget(self._theme.data, self)
-        root.addWidget(self._preview)
-
-        # Tabs
-        self._tabs = QTabWidget(self)
-        self._tabs.setIconSize(QSize(15, 15))
+        root = QVBoxLayout()
+        root.setContentsMargins(22, 21, 18, 14)
+        root.setSpacing(12)
+        shell.addLayout(root, 1)
+        self._heading = QLabel()
+        self._heading.setObjectName("SettingsTitle")
+        root.addWidget(self._heading)
+        self._tabs = QStackedWidget()
         self._settings_tab_indexes: dict[str, int] = {}
-        self._tab_art: list[tuple[str, str]] = []
+        self._tab_art: list[str] = []
         tab_specs = (
-            ("Welcome", "Welcome", "sparkles", "sticky_notes", self._build_welcome_tab),
-            ("General & Shell", "Shell", "monitor", "clipboard", self._build_general_tab),
-            ("Scroll/Pages", "Pages", "pages", "timer", self._build_scroll_pages_tab),
-            ("Appearance & Motion", "Style", "palette", "calendar", self._build_appearance_tab),
-            ("Media & Stats", "Media", "music", "media", self._build_media_stats_tab),
-            ("Modules & Features", "Modules", "grid", "file_tray", self._build_modules_tab),
-            ("Hotkeys & Status", "Status", "keyboard", "system_stats", self._build_hotkeys_tab),
+            ("General & Shell", "Shell", "monitor", self._build_general_tab),
+            ("Appearance & Motion", "Appearance", "palette", self._build_appearance_tab),
+            ("Scroll/Pages", "Navigation", "pages", self._build_scroll_pages_tab),
+            ("Media & Stats", "Media", "music", self._build_media_stats_tab),
+            ("Modules & Features", "Modules", "grid", self._build_modules_tab),
+            ("Hotkeys & Status", "Shortcuts", "keyboard", self._build_hotkeys_tab),
         )
-        for full_title, short_title, icon_name, palette_id, builder in tab_specs:
-            self._tab_art.append((icon_name, palette_id))
-            index = self._tabs.addTab(self._wrap_scroll(builder()), short_title)
-            self._tabs.setTabToolTip(index, full_title)
+        for full_title, short_title, icon_name, builder in tab_specs:
+            self._tab_art.append(icon_name)
+            index = self._tabs.addWidget(self._wrap_scroll(builder()))
+            item = QListWidgetItem(short_title, self._sections)
+            item.setToolTip(full_title)
+            item.setData(Qt.ItemDataRole.UserRole, short_title)
             self._settings_tab_indexes[full_title] = index
-        self._tabs.currentChanged.connect(self._tint_selected_tab)
+        self._sections.currentRowChanged.connect(self._tabs.setCurrentIndex)
+        self._tabs.currentChanged.connect(self._sync_section)
         root.addWidget(self._tabs, 1)
 
         # Footer action bar
         footer_bar = QFrame(self)
         footer_bar.setObjectName("FooterBar")
         footer = QHBoxLayout(footer_bar)
-        footer.setContentsMargins(12, 10, 12, 10)
+        footer.setContentsMargins(0, 10, 6, 2)
         footer.setSpacing(10)
 
         reset_btn = QPushButton("Reset Defaults", footer_bar)
@@ -200,148 +227,12 @@ class SettingsWindow(QWidget):
     def _configured_form(parent: QWidget) -> QFormLayout:
         form = QFormLayout(parent)
         form.setContentsMargins(6, 6, 6, 6)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setHorizontalSpacing(14)
         form.setVerticalSpacing(10)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         return form
-
-    def _build_welcome_tab(self) -> QWidget:
-        w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(2, 4, 6, 8)
-        layout.setSpacing(12)
-
-        hero = QFrame(w)
-        hero.setObjectName("WelcomeHero")
-        hero_row = QHBoxLayout(hero)
-        hero_row.setContentsMargins(16, 14, 18, 14)
-        hero_row.setSpacing(14)
-
-        hero_icon = QFrame(hero)
-        hero_icon.setFixedSize(48, 48)
-        hero_icon.setStyleSheet(
-            f"QFrame {{ background: {qt_css_color(THEME_COLORS['surface'])}; "
-            f"border: 1px solid {qt_css_color(THEME_COLORS['border'])}; border-radius: 15px; }}"
-        )
-        hero_icon_layout = QHBoxLayout(hero_icon)
-        hero_icon_layout.setContentsMargins(0, 0, 0, 0)
-        hero_icon_label = QLabel(hero_icon)
-        hero_icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hero_icon_label.setPixmap(make_icon("sparkles", THEME_COLORS["text_primary"], 23).pixmap(QSize(23, 23)))
-        hero_icon_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        hero_icon_layout.addWidget(hero_icon_label)
-
-        hero_copy = QVBoxLayout()
-        hero_copy.setSpacing(3)
-        kicker = QLabel("EDGE ISLAND  ·  QUICK START", hero)
-        kicker.setObjectName("WelcomeKicker")
-        title = QLabel("A little island. A lot in reach.", hero)
-        title.setObjectName("WelcomeHeroTitle")
-        title.setWordWrap(True)
-        desc = QLabel("Choose a category below to tune how your island looks and works.", hero)
-        desc.setObjectName("SectionDesc")
-        desc.setWordWrap(True)
-        hero_copy.addWidget(kicker)
-        hero_copy.addWidget(title)
-        hero_copy.addWidget(desc)
-        hero_row.addWidget(hero_icon, 0, Qt.AlignmentFlag.AlignVCenter)
-        hero_row.addLayout(hero_copy, 1)
-        layout.addWidget(hero)
-
-        cards_grid = QGridLayout()
-        cards_grid.setContentsMargins(0, 0, 0, 0)
-        cards_grid.setHorizontalSpacing(10)
-        cards_grid.setVerticalSpacing(10)
-
-        feature_cards = (
-            (
-                "Display & Shell", "Place the island and set how it reveals.",
-                "General & Shell", "monitor", THEME_COLORS["text_primary"],
-            ),
-            (
-                "Scroll & Pages", "Tune page flow, snapping, and transitions.",
-                "Scroll/Pages", "pages", THEME_COLORS["text_primary"],
-            ),
-            (
-                "Appearance & Motion", "Pick a palette, shape, and animation feel.",
-                "Appearance & Motion", "palette", THEME_COLORS["text_primary"],
-            ),
-            (
-                "Media & System", "Set playback controls and live information.",
-                "Media & Stats", "music", THEME_COLORS["text_primary"],
-            ),
-            (
-                "Modules & Notes", "Choose the tools that appear on your island.",
-                "Modules & Features", "grid", THEME_COLORS["text_primary"],
-            ),
-            (
-                "Shortcuts & Status", "Manage hotkeys and useful indicators.",
-                "Hotkeys & Status", "keyboard", THEME_COLORS["text_primary"],
-            ),
-        )
-        for position, (label, description, target, icon_name, tint) in enumerate(feature_cards):
-            card = QPushButton(w)
-            card.setObjectName("WelcomeCard")
-            card.setCursor(Qt.CursorShape.PointingHandCursor)
-            card.setMinimumHeight(78)
-            card.setToolTip(f"Open {target} settings")
-
-            card_row = QHBoxLayout(card)
-            card_row.setContentsMargins(11, 9, 12, 9)
-            card_row.setSpacing(11)
-
-            icon_tile = QFrame(card)
-            icon_tile.setFixedSize(36, 36)
-            icon_tile.setStyleSheet(
-                f"QFrame {{ background: {qt_css_color(THEME_COLORS['surface'])}; "
-                f"border: 1px solid {qt_css_color(THEME_COLORS['border'])}; border-radius: 11px; }}"
-            )
-            icon_row = QHBoxLayout(icon_tile)
-            icon_row.setContentsMargins(0, 0, 0, 0)
-            symbol = QLabel(icon_tile)
-            symbol.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            symbol.setPixmap(make_icon(icon_name, tint, 18).pixmap(QSize(18, 18)))
-            symbol.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-            icon_row.addWidget(symbol)
-            icon_tile.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-
-            copy = QVBoxLayout()
-            copy.setSpacing(2)
-            heading = QLabel(label, card)
-            heading.setStyleSheet("font-weight: 600; background: transparent;")
-            summary = QLabel(description, card)
-            summary.setObjectName("SectionDesc")
-            summary.setWordWrap(True)
-            for child in (heading, summary):
-                child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-            copy.addWidget(heading)
-            copy.addWidget(summary)
-
-            arrow = QLabel("›", card)
-            arrow.setStyleSheet(f"color: {THEME_COLORS['text_secondary']}; font-size: 22px; background: transparent;")
-            arrow.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-            card_row.addWidget(icon_tile, 0, Qt.AlignmentFlag.AlignVCenter)
-            card_row.addLayout(copy, 1)
-            card_row.addWidget(arrow, 0, Qt.AlignmentFlag.AlignVCenter)
-            card.clicked.connect(
-                lambda _checked=False, tab=target: self._tabs.setCurrentIndex(
-                    self._settings_tab_indexes[tab]
-                )
-            )
-            cards_grid.addWidget(card, position // 2, position % 2)
-
-        layout.addLayout(cards_grid)
-
-        note = QLabel(
-            "Tip: your settings are grouped into the tabs above, so you can return to any category later.",
-            w,
-        )
-        note.setObjectName("SectionDesc")
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        layout.addStretch(1)
-        return w
 
     def _build_general_tab(self) -> QWidget:
         w = QWidget()
@@ -350,7 +241,7 @@ class SettingsWindow(QWidget):
         layout.setSpacing(12)
 
         # Placement group
-        place_box = QGroupBox("Display && Edge Placement", w)
+        place_box = QGroupBox("Position", w)
         place_form = self._configured_form(place_box)
 
         self._monitor_box = QComboBox()
@@ -370,16 +261,16 @@ class SettingsWindow(QWidget):
         layout.addWidget(place_box)
 
         # Interaction & Scroll group
-        beh_box = QGroupBox("Reveal, Scroll && Pages", w)
+        beh_box = QGroupBox("Interaction", w)
         beh_form = self._configured_form(beh_box)
 
-        self._hover_chk = QCheckBox("Expand on hover")
+        self._hover_chk = PreferenceSwitch("Expand on hover")
         self._hover_chk.toggled.connect(self._sync_dependent_states)
-        self._mid_click_chk = QCheckBox("Middle-click toggles play/pause")
-        self._scroll_invert_chk = QCheckBox("Invert scroll / swipe page direction")
-        self._scroll_wrap_chk = QCheckBox("Wrap around first and last module page")
-        self._remember_page_chk = QCheckBox("Remember last active module page")
-        self._mascot_chk = QCheckBox("Show buddy character on left side of island (opt-in)")
+        self._mid_click_chk = PreferenceSwitch("Middle-click toggles play/pause")
+        self._scroll_invert_chk = PreferenceSwitch("Reverse scrolling and swiping")
+        self._scroll_wrap_chk = PreferenceSwitch("Loop through tabs")
+        self._remember_page_chk = PreferenceSwitch("Remember the last tab")
+        self._mascot_chk = PreferenceSwitch("Show the island mascot")
         self._mascot_chk.toggled.connect(self._on_mascot_chk_toggled)
 
         beh_form.addRow("", self._hover_chk)
@@ -394,13 +285,13 @@ class SettingsWindow(QWidget):
         ind_box = QGroupBox("Live Indicators", w)
         ind_form = self._configured_form(ind_box)
 
-        self._privacy_chk = QCheckBox("Show camera (green) and mic (orange) privacy dots")
-        self._dnd_chk = QCheckBox("Show Do Not Disturb state (Windows 11)")
+        self._privacy_chk = PreferenceSwitch("Show camera and microphone indicators")
+        self._dnd_chk = PreferenceSwitch("Show Do Not Disturb state (Windows 11)")
         self._dnd_chk.setToolTip(
             "Uses the Windows notification mode API. The indicator stays unavailable "
             "when Windows or the app context does not expose that API."
         )
-        self._lock_keys_chk = QCheckBox("Show Caps Lock / Num Lock pill (opt-in)")
+        self._lock_keys_chk = PreferenceSwitch("Show Caps Lock and Num Lock changes")
 
         ind_form.addRow("", self._privacy_chk)
         ind_form.addRow("", self._dnd_chk)
@@ -411,7 +302,7 @@ class SettingsWindow(QWidget):
         sys_box = QGroupBox("Fullscreen && Startup", w)
         sys_form = self._configured_form(sys_box)
 
-        self._autohide_chk = QCheckBox("Auto-hide line and island in fullscreen apps/games")
+        self._autohide_chk = PreferenceSwitch("Hide Edge Island in full screen")
         self._autohide_chk.toggled.connect(self._sync_dependent_states)
 
         self._autohide_mode = QComboBox()
@@ -420,8 +311,8 @@ class SettingsWindow(QWidget):
             "Hide removes the edge blade during fullscreen. Minimal keeps only the blade visible and noninteractive."
         )
 
-        self._autostart_chk = QCheckBox("Start Edge Island when I sign in")
-        self._updates_chk = QCheckBox("Download updates and install at next launch")
+        self._autostart_chk = PreferenceSwitch("Start Edge Island when I sign in")
+        self._updates_chk = PreferenceSwitch("Download updates and install at next launch")
         self._updates_chk.setToolTip("Checks GitHub daily and verifies each download before installation.")
 
         sys_form.addRow("", self._autohide_chk)
@@ -440,6 +331,9 @@ class SettingsWindow(QWidget):
         layout = QVBoxLayout(w)
         layout.setContentsMargins(2, 4, 6, 8)
         layout.setSpacing(12)
+
+        self._preview = PillPreviewWidget(self._theme.data, w)
+        layout.addWidget(self._preview)
 
         # Theme & Colors group
         theme_box = QGroupBox("Theme && Palette", w)
@@ -512,7 +406,7 @@ class SettingsWindow(QWidget):
         layout.addWidget(theme_box)
 
         # Edge Line group
-        el_box = QGroupBox("Edge Line (Idle Blade)", w)
+        el_box = QGroupBox("Edge line", w)
         el_form = self._configured_form(el_box)
 
         self._el_len = self._spin(40, 360)
@@ -520,7 +414,7 @@ class SettingsWindow(QWidget):
         self._el_offset = self._spin(-500, 500)
         self._el_color = QLineEdit()
         self._el_color.setPlaceholderText("Black (default), white, auto, or #RRGGBB")
-        self._el_hide_idle = QCheckBox("Hide line completely when idle (invisible hover zone)")
+        self._el_hide_idle = PreferenceSwitch("Keep the hover area active when the line is hidden")
         self._el_reveal_delay = self._spin(0, 500, " ms")
         self._el_collapse_delay = self._spin(0, 3000, " ms")
 
@@ -629,8 +523,8 @@ class SettingsWindow(QWidget):
 
         debug_box = QGroupBox("Diagnostics", w)
         debug_form = self._configured_form(debug_box)
-        self._page_input_debug_chk = QCheckBox("Log wheel/touchpad event deltas")
-        self._frame_stats_chk = QCheckBox("Log p50, p95, and max transition frame time")
+        self._page_input_debug_chk = PreferenceSwitch("Log wheel/touchpad event deltas")
+        self._frame_stats_chk = PreferenceSwitch("Log p50, p95, and max transition frame time")
         debug_form.addRow("", self._page_input_debug_chk)
         debug_form.addRow("", self._frame_stats_chk)
         layout.addWidget(debug_box)
@@ -645,8 +539,8 @@ class SettingsWindow(QWidget):
 
         media_box = QGroupBox("Now Playing", w)
         media_form = self._configured_form(media_box)
-        self._media_animations_chk = QCheckBox("Animate playback controls")
-        self._media_equalizer_chk = QCheckBox("Show equalizer bars")
+        self._media_animations_chk = PreferenceSwitch("Animate playback controls")
+        self._media_equalizer_chk = PreferenceSwitch("Show equalizer bars")
         self._media_art_style_box = QComboBox()
         self._media_art_style_box.addItem("Square", "square")
         self._media_art_style_box.addItem("Vinyl", "vinyl")
@@ -664,7 +558,7 @@ class SettingsWindow(QWidget):
 
         stats_box = QGroupBox("System Info", w)
         stats_form = self._configured_form(stats_box)
-        self._stats_sparklines_chk = QCheckBox("Show 60-second CPU, RAM, and Disk sparklines")
+        self._stats_sparklines_chk = PreferenceSwitch("Show 60-second CPU, RAM, and Disk sparklines")
         stats_form.addRow("Sparklines:", self._stats_sparklines_chk)
         layout.addWidget(stats_box)
 
@@ -711,7 +605,7 @@ class SettingsWindow(QWidget):
 
         self._notes_palette_box = QComboBox()
         self._notes_palette_box.addItems(["monochrome", "classic"])
-        self._cb_persist_chk = QCheckBox("Persist clipboard history to %LOCALAPPDATA% (off = RAM only)")
+        self._cb_persist_chk = PreferenceSwitch("Persist clipboard history to %LOCALAPPDATA% (off = RAM only)")
         self._cb_persist_chk.setToolTip(
             "Copied text and images are saved as local files without encryption. "
             "Turn this off before copying sensitive information; existing files are kept."
@@ -725,11 +619,11 @@ class SettingsWindow(QWidget):
         opt_box = QGroupBox("Lyrics && Weather Services", w)
         opt_form = self._configured_form(opt_box)
 
-        self._lyrics_net_chk = QCheckBox("Allow Lyrics module online lookup (lrclib.net)")
+        self._lyrics_net_chk = PreferenceSwitch("Allow Lyrics module online lookup (lrclib.net)")
         self._lyrics_offset_spin = self._spin(-2000, 2000, " ms")
         self._lyrics_offset_spin.setSingleStep(50)
 
-        self._weather_net_chk = QCheckBox("Allow Weather module online lookup (open-meteo.com)")
+        self._weather_net_chk = PreferenceSwitch("Allow Weather module online lookup (open-meteo.com)")
         self._weather_net_chk.toggled.connect(self._sync_dependent_states)
         self._weather_city = QLineEdit()
         self._weather_lat = QDoubleSpinBox()
@@ -755,7 +649,7 @@ class SettingsWindow(QWidget):
         layout.setContentsMargins(2, 4, 6, 8)
         layout.setSpacing(12)
 
-        hk_box = QGroupBox("Global Windows Hotkeys", w)
+        hk_box = QGroupBox("Keyboard shortcuts", w)
         form = self._configured_form(hk_box)
         self._hotkey_edits: dict[str, QLineEdit] = {}
         self._hotkey_status_lbls: dict[str, QLabel] = {}
@@ -792,7 +686,7 @@ class SettingsWindow(QWidget):
         layout.addWidget(hk_box)
 
         # About & Backend Status
-        about_box = QGroupBox("Runtime Backends && Storage", w)
+        about_box = QGroupBox("Diagnostics and storage", w)
         ab_form = self._configured_form(about_box)
         self._media_backend_lbl = QLabel("Unknown")
         self._media_backend_lbl.setWordWrap(True)
@@ -904,27 +798,25 @@ class SettingsWindow(QWidget):
         self._weather_lat.setEnabled(weather_on)
         self._weather_lon.setEnabled(weather_on)
 
-    def _tint_selected_tab(self, index: int) -> None:
-        bar = self._tabs.tabBar()
-        if self._theme.current_name != "prism" or index < 0:
-            bar.setStyleSheet("")
+    def _sync_section(self, index: int) -> None:
+        if index < 0:
             return
-        colors = self._theme.page_data(self._tab_art[index][1])
-        bar.setStyleSheet(
-            f"QTabBar::tab:selected {{ background-color: {colors['surface']}; "
-            f"border-color: {qt_css_color(colors['accent'])}; }}"
-        )
+        self._sections.setCurrentRow(index)
+        self._heading.setText(self._sections.item(index).data(Qt.ItemDataRole.UserRole))
+        for row, icon in enumerate(self._tab_art):
+            key = "accent" if index == row else "text_secondary"
+            self._sections.item(row).setIcon(make_icon(icon, self._theme.color(key), 19))
 
     def _apply_theme_styles(self) -> None:
         self.setStyleSheet(self._theme.build_settings_stylesheet())
         t = self._theme.data
-        prism = self._theme.current_name == "prism"
-        self._prism_hint.setVisible(prism)
-        for index, (icon, page) in enumerate(self._tab_art):
-            tint = self._theme.page_accents(page)[0] if prism else t["text_primary"]
-            self._tabs.setTabIcon(index, make_icon(icon, tint, 15))
-        self._tint_selected_tab(self._tabs.currentIndex())
-        self._theme_badge.setText(f"Theme: {t.get('name', self._theme.current_name)}")
+        for switch in self.findChildren(PreferenceSwitch):
+            switch.setProperty("thumbOn", contrast_text_for(t["accent"]))
+            switch.setProperty("thumbOff", t["text_primary"])
+        self._prism_hint.setVisible(self._theme.current_name == "prism")
+        self._brand.setPixmap(make_icon("island", t["accent"], 25).pixmap(QSize(25, 25)))
+        self._sync_section(self._tabs.currentIndex())
+        self._theme_badge.setText(f"{t.get('name', self._theme.current_name)}   ·   v{__version__}")
         border_hex = str(t["border"])
         for sw in self._palette_swatches:
             sw.set_chrome_colors(border_hex, THEME_COLORS["text_primary"])

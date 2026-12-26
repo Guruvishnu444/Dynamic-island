@@ -63,7 +63,7 @@ from edge_island.core.frame_stats import summarize_frame_intervals
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule
 from edge_island.core.scroll_physics import PagePositionController
-from edge_island.core.theme import THEME_COLORS, ThemeManager, blend_color, qcolor_from_hex
+from edge_island.core.theme import THEME_COLORS, ThemeManager, qcolor_from_hex
 from edge_island.core.winutil import (
     apply_tool_window_style,
     clear_system_backdrop,
@@ -151,7 +151,6 @@ class PaginationDotsBar(QWidget):
     """Fixed hit areas stay put as the selected module and its color change."""
 
     page_clicked = Signal(int)
-    position_changed = Signal(float)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -181,7 +180,6 @@ class PaginationDotsBar(QWidget):
 
     def set_position(self, position: float) -> None:
         self._position = position % self._count
-        self.position_changed.emit(self._position)
         self.update()
 
     def set_colors(self, active: QColor, inactive: QColor) -> None:
@@ -234,25 +232,26 @@ class PaginationDotsBar(QWidget):
         cells = self._dot_rects()
         icons = len(self._tabs) == self._count and self.height() >= 28 and cells[0].width() >= 23
         if icons:
-            painter.setBrush(QColor(255, 255, 255, 11))
-            painter.drawRoundedRect(QRectF(self.rect()), 14, 14)
+            rule = QColor(self._inactive_color)
+            rule.setAlpha(38)
+            painter.fillRect(QRectF(2, 0, self.width() - 4, 1), rule)
         for index, cell in enumerate(cells):
             distance = abs(index - self._position)
             weight = max(0.0, 1.0 - min(distance, self._count - distance))
             hovered = index == self._hover_index
             if icons:
                 icon, color = self._tabs[index]
-                if weight > 0 or hovered:
-                    tint = QColor(color)
-                    tint.setAlpha(round(56 * weight) + (18 if hovered else 0))
-                    painter.setBrush(tint)
-                    painter.drawRoundedRect(cell.adjusted(2, 3, -2, -3), 11, 11)
                 center = cell.center()
-                painter.setOpacity(1.0 if hovered else 0.72 + 0.28 * weight)
-                ink = color if hovered or weight > 0 else blend_color(self._inactive_color, color, 0.58)
-                painter.drawPixmap(round(center.x() - 10), round(center.y() - 10),
+                if hovered or weight > 0:
+                    tint = QColor(color)
+                    tint.setAlpha(round(34 * weight) + (18 if hovered else 0))
+                    width = min(46.0, cell.width() - 3)
+                    back = QRectF(center.x() - width / 2, 4, width, cell.height() - 5)
+                    painter.setBrush(tint)
+                    painter.drawRoundedRect(back, 9, 9)
+                ink = color if hovered or weight >= 0.5 else self._inactive_color
+                painter.drawPixmap(round(center.x() - 10), round(center.y() - 9),
                                    make_pixmap(icon, ink, 20))
-                painter.setOpacity(1.0)
                 continue
             height = 6.0 if hovered else 5.0
             width = min(cell.width() * 0.8, height + weight * 10.0)
@@ -483,7 +482,6 @@ class IslandWindow(QWidget):
         self._pressed: bool = False
         self._corner_radius: float = float(self._config.get("sizes", "corner_radius", default=24))
         self._page_tints: list[QColor] = []
-        self._shell_tint: QColor | None = None
         self._pill_rect: QRectF = QRectF()
         self._safe_mode_notice: str = ""
         self._edge_line_color = QColor(DEFAULT_CONFIG["edge_line"]["color"])
@@ -567,7 +565,6 @@ class IslandWindow(QWidget):
         self._build_inner_ui()
         self._page_stack.frame_sampled.connect(self._collect_page_frame_sample)
         self._page_stack.page_position_changed.connect(self._dots_bar.set_position)
-        self._dots_bar.position_changed.connect(self._blend_page_colors)
         self._page_stack.transition_completed.connect(self._log_page_frame_stats)
 
         self._activities.active_changed.connect(self._on_activity_changed)
@@ -631,7 +628,7 @@ class IslandWindow(QWidget):
         self._expanded_header.setSpacing(8)
 
         self._page_icon = QLabel(self._expanded_header_widget)
-        self._page_icon.setFixedSize(26, 26)
+        self._page_icon.setFixedSize(20, 26)
         self._page_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._page_title = QLabel("Edge Island", self._expanded_header_widget)
         self._page_title.setObjectName("IslandTitle")
@@ -1612,9 +1609,6 @@ class IslandWindow(QWidget):
         path = self._build_shell_path(rect, r, dock_side, notch)
         opacity = float(self._theme.data.get("opacity", 0.96))
         bg = self._theme.color("background", opacity)
-        if self._shell_tint is not None and self._state == IslandState.EXPANDED:
-            bg = blend_color(bg, self._shell_tint, 0.06)
-            bg.setAlphaF(opacity)
         painter.fillPath(path, bg)
         if not self._content_snapshot.isNull():
             painter.save()
@@ -2526,35 +2520,20 @@ class IslandWindow(QWidget):
             (_PAGE_ICONS.get(mod.id, "grid"), color)
             for mod, color in zip(self._page_modules, self._page_tints)
         ])
-        self._blend_page_colors(float(max(0, self._page_stack.currentIndex())))
-
-    def _blend_page_colors(self, position: float) -> None:
-        if not self._page_tints or self._theme.current_name != "prism":
-            self._shell_tint = None
-            return
-        left = math.floor(position)
-        before = self._page_tints[left % len(self._page_tints)]
-        after = self._page_tints[(left + 1) % len(self._page_tints)]
-        fraction = position - left
-        self._shell_tint = blend_color(before, after, fraction)
-        self.update()
 
     def _sync_page_icon(self) -> None:
         index = self._page_stack.currentIndex()
         if 0 <= index < len(self._page_modules):
             icon = _PAGE_ICONS.get(self._page_modules[index].id, "grid")
             color = self._page_tints[index]
-            self._page_icon.setPixmap(make_pixmap(icon, color, 18))
-            self._page_icon.setStyleSheet(
-                f"background: rgba({color.red()}, {color.green()}, {color.blue()}, 34); border-radius: 9px;"
-            )
+            self._page_icon.setPixmap(make_pixmap(icon, color, 20))
             self._page_icon.show()
         else:
             self._page_icon.hide()
 
     def _sync_header_icons(self) -> None:
-        fg = str(self._theme.data.get("text_primary", THEME_COLORS["text_primary"]))
-        pin_color = self._theme.color("danger") if self._pinned else fg
+        fg = self._theme.color("text_secondary")
+        pin_color = self._theme.color("accent") if self._pinned else fg
         self._pin_btn.setChecked(self._pinned)
         self._pin_btn.setToolTip("Unpin" if self._pinned else "Pin open")
         self._pin_btn.setAccessibleName(self._pin_btn.toolTip())
