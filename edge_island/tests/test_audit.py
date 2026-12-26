@@ -25,6 +25,7 @@ from edge_island.modules.clipboard import ClipEntry, ClipboardModule
 from edge_island.modules.file_tray import FileTrayModule
 from edge_island.modules.lyrics import parse_lrc, validate_lyrics_payload
 from edge_island.modules.media import MediaModule, MediaSnapshot
+from edge_island.modules.sticky_notes import StickyNotesModule
 from edge_island.modules.timer import TimerModule
 from edge_island.modules.weather import validate_weather_payload
 from edge_island.ui.settings_window import SettingsWindow
@@ -487,11 +488,71 @@ def test_panel_exit_and_quick_return(tmp_path: Path, monkeypatch) -> None:
         window._on_collapse_timeout()
         assert window._edge_tucked
         assert not window._edge_exit_timer.isActive()
-        window.pop_open(pin=True)
-        window._update_panel_hover(outside)
-        assert not window._collapse_timer.isActive() and not window._edge_exit_timer.isActive()
+        window.pop_open()
         assert window.state == IslandState.EXPANDED
+        window._update_panel_hover(outside)
+        assert window._collapse_timer.isActive()
+        window._on_collapse_timeout()
+        assert window._edge_tucked
     finally:
+        window.close()
+        activities.stop()
+
+
+def test_panel_clicks_open_without_disabling_auto_collapse(tmp_path: Path, monkeypatch) -> None:
+    app = _qt_app()
+    bus = EventBus()
+    config = ConfigManager(tmp_path / "config.json", bus)
+    config.data["animation"]["reduce_motion"] = "on"
+    activities = ActivityManager(bus)
+    window = IslandWindow(config, ThemeManager(tmp_path / "themes", bus), bus, activities)
+    try:
+        window.show()
+        app.processEvents()
+        assert window._expanded_header_widget.findChildren(QPushButton) == [window._settings_btn]
+        assert window._edge_tucked
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=window.rect().center())
+        assert window.state == IslandState.EXPANDED
+        assert window._edge_exit_timer.isActive()
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=window.rect().center())
+        monkeypatch.setattr(QCursor, "pos", lambda: window.mapToGlobal(QPoint(-20, -20)))
+        window._check_edge_exit()
+        assert window._collapse_timer.isActive()
+        window._on_collapse_timeout()
+        assert window._edge_tucked
+    finally:
+        window.close()
+        activities.stop()
+
+
+def test_quick_note_stays_open_only_while_editing_outside(tmp_path: Path, monkeypatch) -> None:
+    app = _qt_app()
+    bus = EventBus()
+    config = ConfigManager(tmp_path / "config.json", bus)
+    config.data["animation"]["reduce_motion"] = "on"
+    theme = ThemeManager(tmp_path / "themes", bus)
+    activities = ActivityManager(bus)
+    window = IslandWindow(config, theme, bus, activities)
+    notes = StickyNotesModule()
+    notes.start(ModuleContext(tmp_path, config, theme, bus, activities, window, tmp_path))
+    try:
+        window.set_modules([notes])
+        window.show()
+        monkeypatch.setattr(QCursor, "pos", lambda: window.mapToGlobal(QPoint(-20, -20)))
+        bus.emit("quick_note_requested", None)
+        app.processEvents()
+        assert notes._text_edit.hasFocus()
+        window._on_collapse_timeout()
+        assert window.state == IslandState.EXPANDED
+        QTest.keyClicks(notes._text_edit, "Keep typing")
+        assert notes._text_edit.toPlainText() == "Keep typing"
+        window._settings_btn.setFocus()
+        assert window._edge_exit_timer.isActive()
+        window._check_edge_exit()
+        window._on_collapse_timeout()
+        assert window._edge_tucked
+    finally:
+        notes.stop()
         window.close()
         activities.stop()
 
@@ -609,7 +670,7 @@ def test_island_navigation_and_compact_timer_with_reduced_motion(tmp_path: Path)
         assert not window._animator.is_running
         timer._start_preset(1)
         assert window.state == IslandState.COMPACT
-        window.toggle_pin()
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=window.rect().center())
         assert window.state == IslandState.EXPANDED
         assert window._page_stack.currentIndex() == 0
         assert window._page_stack.currentWidget().isVisible()

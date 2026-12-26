@@ -62,7 +62,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "behavior": {
         "hover_expand": True,
         "hover_delay_ms": 160,
-        "click_to_pin": True,
         "middle_click_play_pause": True,
         "scroll_invert": False,
         "scroll_wrap": True,

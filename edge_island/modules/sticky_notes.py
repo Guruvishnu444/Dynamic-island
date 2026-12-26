@@ -1037,8 +1037,6 @@ class StickyNotesModule(IslandModule):
         win = self.ctx.island_window
         if hasattr(win, "show_module_page"):
             win.show_module_page(self.id)
-        if hasattr(win, "_pinned") and not win.is_pinned:
-            win.toggle_pin()
         self.create_note(open_editor=True)
         if hasattr(win, "activate_for_input"):
             win.activate_for_input()

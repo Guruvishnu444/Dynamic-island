@@ -374,7 +374,7 @@ class SettingsWindow(QWidget):
         )
         self._alert_swatch = ColorSwatchButton(
             str(theme_tokens["danger"]), swatch_border, swatch_focus,
-            tooltip="Pinned indicator, alerts, and delete controls",
+            tooltip="Alerts and delete controls",
         )
         self._text_swatch = ColorSwatchButton(
             str(theme_tokens["text_primary"]), swatch_border, swatch_focus,

@@ -298,7 +298,7 @@ class EdgeIslandApp(QObject):
     def _pop_out_from_ipc(self) -> None:
         if not self._window:
             return
-        self._window.pop_open(pin=True)
+        self._window.pop_open()
         log.info("Popped open island via second-instance IPC")
 
     def open_settings(self) -> None:

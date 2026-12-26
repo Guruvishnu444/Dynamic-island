@@ -470,7 +470,6 @@ class IslandWindow(QWidget):
         self._activities = activity_manager
 
         self._state: IslandState = IslandState.IDLE
-        self._pinned: bool = False
         self._paused: bool = False
         self._auto_hidden: bool = False
         self._auto_hide_mode: str = "hide"
@@ -478,6 +477,7 @@ class IslandWindow(QWidget):
         self._edge_tucked: bool = False
         self._panel_target = QPainterPath()
         self._menu_open: bool = False
+        self._accepts_input = False
         self._hovered: bool = False
         self._pressed: bool = False
         self._corner_radius: float = float(self._config.get("sizes", "corner_radius", default=24))
@@ -495,8 +495,6 @@ class IslandWindow(QWidget):
         self._page_hosts: list[QScrollArea] = []
         self._page_populated: set[int] = set()
         self._drag_start_x: Optional[int] = None
-        self._drag_moved: bool = False
-        self._pin_grace_until: float = 0.0
         self._wheel_accum: int = 0
         self._last_scroll_end_mono: float = 0.0
         self._was_at_scroll_end: bool = False
@@ -621,7 +619,7 @@ class IslandWindow(QWidget):
         exp_lay.setContentsMargins(2, 0, 2, 0)
         exp_lay.setSpacing(4)
 
-        # Expanded header: title + pin/settings
+        # Expanded header: title and settings
         self._expanded_header_widget = QWidget(self._expanded_widget)
         self._expanded_header = QHBoxLayout(self._expanded_header_widget)
         self._expanded_header.setContentsMargins(2, 0, 2, 0)
@@ -636,14 +634,6 @@ class IslandWindow(QWidget):
         title_font.setWeight(QFont.Weight.DemiBold)
         self._page_title.setFont(title_font)
 
-        self._pin_btn = QPushButton("", self._expanded_header_widget)
-        self._pin_btn.setProperty("flatHeader", True)
-        self._pin_btn.setFixedSize(26, 26)
-        self._pin_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._pin_btn.setCheckable(True)
-        self._pin_btn.setToolTip("Pin open")
-        self._pin_btn.clicked.connect(self.toggle_pin)
-
         self._settings_btn = QPushButton("", self._expanded_header_widget)
         self._settings_btn.setProperty("flatHeader", True)
         self._settings_btn.setFixedSize(26, 26)
@@ -654,7 +644,6 @@ class IslandWindow(QWidget):
 
         self._expanded_header.addWidget(self._page_icon)
         self._expanded_header.addWidget(self._page_title, 1)
-        self._expanded_header.addWidget(self._pin_btn)
         self._expanded_header.addWidget(self._settings_btn)
         exp_lay.addWidget(self._expanded_header_widget)
 
@@ -697,10 +686,6 @@ class IslandWindow(QWidget):
     @property
     def state(self) -> IslandState:
         return self._state
-
-    @property
-    def is_pinned(self) -> bool:
-        return self._pinned
 
     def show(self) -> None:
         if self._paused or self._manually_hidden or (self._auto_hidden and self._state == IslandState.HIDDEN):
@@ -762,7 +747,8 @@ class IslandWindow(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        apply_tool_window_style(int(self.winId()), no_activate=not self._pinned)
+        self._accepts_input = False
+        apply_tool_window_style(int(self.winId()), no_activate=True)
         clear_system_backdrop(int(self.winId()))
 
     def set_safe_mode_notice(self, reason: str) -> None:
@@ -905,23 +891,17 @@ class IslandWindow(QWidget):
             if mod_id != self._config.get("behavior", "last_page_id", default=""):
                 self._config.set_value(mod_id, "behavior", "last_page_id", save=True, emit=False)
 
-    def pop_open(self, pin: bool = True) -> None:
-        """Pop the island open to Expanded view (used by IPC/hotkeys)."""
+    def pop_open(self) -> None:
+        """Open for keyboard input when another launch activates this instance."""
         self._auto_hidden = False
         self._manually_hidden = False
         if self._paused:
             self.set_paused(False)
         self._collapse_timer.stop()
-        if pin:
-            self._pinned = True
-            self._pin_grace_until = time.monotonic() + 0.35
-        self._sync_header_icons()
-        apply_tool_window_style(int(self.winId()), no_activate=not self._pinned)
         self.set_state(IslandState.EXPANDED)
-        if self._pinned:
-            self.raise_()
-            self.activateWindow()
-            self.setFocus()
+        self.raise_()
+        self.activate_for_input()
+        self.setFocus()
 
     def _expand_current_activity(self) -> None:
         activity = self._activities.current
@@ -929,21 +909,6 @@ class IslandWindow(QWidget):
             self.show_module_page(activity.source)
         else:
             self.set_state(IslandState.EXPANDED)
-
-    def toggle_pin(self) -> None:
-        self._pinned = not self._pinned
-        self._sync_header_icons()
-        apply_tool_window_style(int(self.winId()), no_activate=not self._pinned)
-        if self._pinned:
-            self._pin_grace_until = time.monotonic() + 0.35
-            self._collapse_timer.stop()
-            self._edge_exit_timer.stop()
-            self._expand_current_activity()
-            self.raise_()
-            self.activateWindow()
-            self.setFocus()
-        else:
-            self._collapse_after_leave()
 
     def toggle_visible(self) -> None:
         if self._state == IslandState.HIDDEN or not self.isVisible() or self._edge_tucked:
@@ -958,7 +923,6 @@ class IslandWindow(QWidget):
                 else:
                     self._snap_tucked_hidden()
         else:
-            self._pinned = False
             self._manually_hidden = True
             self._edge_tucked = False
             self._edge_reveal_timer.stop()
@@ -978,7 +942,6 @@ class IslandWindow(QWidget):
         self._auto_hide_mode = mode if hidden else "hide"
         self._bus.emit("fullscreen_hidden", hidden)
         if hidden:
-            self._pinned = False
             self._hover_timer.stop()
             self._collapse_timer.stop()
             self._edge_reveal_timer.stop()
@@ -990,6 +953,7 @@ class IslandWindow(QWidget):
                 self._hovered = False
                 self._pressed = False
                 self._hide_inner_contents()
+                self._accepts_input = False
                 apply_tool_window_style(int(self.winId()), no_activate=True)
                 self._bus.emit("island_edge_tucked", True)
                 self._bus.emit("island_state_changed", IslandState.IDLE.value)
@@ -1015,7 +979,6 @@ class IslandWindow(QWidget):
         self.pause_toggled.emit(paused)
         self._bus.emit("island_paused", paused)
         if paused:
-            self._pinned = False
             self._edge_tucked = False
             self._edge_reveal_timer.stop()
             self._clear_follow_strips()
@@ -1060,10 +1023,9 @@ class IslandWindow(QWidget):
 
         if new_state != IslandState.EXPANDED:
             self._cancel_page_motion()
-        self._sync_header_icons()
         self._sync_content_visibility(new_state)
         self._resize_shell(new_state, collapsing=collapsing)
-        if new_state == IslandState.COMPACT or self._pinned:
+        if new_state == IslandState.COMPACT:
             self._edge_exit_timer.stop()
         elif self._hovered:
             self._watch_for_exit()
@@ -1435,7 +1397,7 @@ class IslandWindow(QWidget):
         self.update()
 
     def _is_cursor_interacting(self) -> bool:
-        if self._pinned or self._menu_open or self._drag_start_x is not None:
+        if self._menu_open or self._drag_start_x is not None:
             return True
         return self.isVisible() and not self._edge_tucked and self._over_panel(self.mapFromGlobal(QCursor.pos()))
 
@@ -1519,7 +1481,7 @@ class IslandWindow(QWidget):
 
     def _watch_for_exit(self) -> None:
         if (
-            not self._edge_tucked and not self._pinned and not self._menu_open
+            not self._edge_tucked and not self._menu_open
             and self._state in (IslandState.EXPANDED, IslandState.IDLE)
             and not self._edge_exit_timer.isActive()
         ):
@@ -1529,7 +1491,7 @@ class IslandWindow(QWidget):
         # A child widget can miss the final leave event even after the opening
         # animation has settled. Only watch while the panel can auto-collapse.
         if (
-            self._pinned or self._menu_open or self._edge_tucked or not self.isVisible()
+            self._menu_open or self._edge_tucked or not self.isVisible()
             or self._state == IslandState.COMPACT
         ):
             self._edge_exit_timer.stop()
@@ -1767,7 +1729,6 @@ class IslandWindow(QWidget):
         if self._drag_start_x is not None and self._state == IslandState.EXPANDED:
             dx = int(event.position().x()) - self._drag_start_x
             if abs(dx) > 48:
-                self._drag_moved = True
                 self.step_page(-1 if dx > 0 else 1)
                 self._drag_start_x = int(event.position().x())
             return
@@ -1794,9 +1755,8 @@ class IslandWindow(QWidget):
         if self._pressed:
             self._pressed = False
             self.update()
-        if not self._pinned and not self._menu_open and not self._edge_tucked:
-            if self._state in (IslandState.EXPANDED, IslandState.IDLE):
-                self._collapse_after_leave()
+        if self._state in (IslandState.EXPANDED, IslandState.IDLE):
+            self._collapse_after_leave()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         pos = event.position().toPoint()
@@ -1812,27 +1772,14 @@ class IslandWindow(QWidget):
             return
 
         if event.button() == Qt.MouseButton.LeftButton:
-            if self._edge_tucked:
-                self._edge_reveal_timer.stop()
-                if self._config.get("behavior", "click_to_pin", default=True):
-                    self._pinned = True
-                    self._sync_header_icons()
-                    apply_tool_window_style(int(self.winId()), no_activate=False)
-                self.set_state(IslandState.EXPANDED)
-                if self._pinned:
-                    self.activateWindow()
-                    self.setFocus()
-                event.accept()
-                return
-            self._pressed = True
             self._bus.emit("island_interacted", "click")
-            self.update()
             if self._state == IslandState.EXPANDED:
+                self._pressed = True
                 self._drag_start_x = int(event.position().x())
-                self._drag_moved = False
-            elif self._config.get("behavior", "click_to_pin", default=True):
-                self._pressed = False
-                self.toggle_pin()
+                self.update()
+            else:
+                self._expand_current_activity()
+                self._watch_for_exit()
             event.accept()
             return
 
@@ -1846,28 +1793,28 @@ class IslandWindow(QWidget):
             event.button() == Qt.MouseButton.LeftButton
             and self._drag_start_x is not None
         ):
-            was_drag = self._drag_moved
             self._drag_start_x = None
-            self._drag_moved = False
             if not self._over_panel(event.position().toPoint()):
                 self._collapse_after_leave()
-            elif not was_drag and self._state == IslandState.EXPANDED:
-                if self._config.get("behavior", "click_to_pin", default=True):
-                    self.toggle_pin()
         super().mouseReleaseEvent(event)
 
     def activate_for_input(self) -> None:
-        """Temporarily allow OS focus activation for text/IME input inside the island."""
-        apply_tool_window_style(int(self.winId()), no_activate=False)
+        """Allow keyboard input until the panel closes."""
+        if not self._accepts_input:
+            apply_tool_window_style(int(self.winId()), no_activate=False)
+            self._accepts_input = True
         self.activateWindow()
 
     def eventFilter(self, watched, event) -> bool:
         if (
-            event.type() == QEvent.Type.FocusIn
+            event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut)
             and isinstance(watched, (QLineEdit, QPlainTextEdit, QTextEdit))
             and self.isAncestorOf(watched)
         ):
-            self.activate_for_input()
+            if event.type() == QEvent.Type.FocusIn:
+                self.activate_for_input()
+            else:
+                self._watch_for_exit()
         elif (
             event.type() == QEvent.Type.Wheel
             and self._state == IslandState.EXPANDED
@@ -2207,17 +2154,10 @@ class IslandWindow(QWidget):
                     self._on_dot_clicked(index)
                     event.accept()
                     return
-        if event.key() == Qt.Key.Key_Escape:
-            if self._pinned or self._state == IslandState.EXPANDED:
-                self._pinned = False
-                self._sync_header_icons()
-                apply_tool_window_style(int(self.winId()), no_activate=True)
-                if self._activities.current:
-                    self.set_state(IslandState.COMPACT)
-                else:
-                    self._tuck_to_edge()
-                event.accept()
-                return
+        if event.key() == Qt.Key.Key_Escape and self._state == IslandState.EXPANDED:
+            self._collapse_panel()
+            event.accept()
+            return
         super().keyPressEvent(event)
 
     def contextMenuEvent(self, event) -> None:
@@ -2226,9 +2166,6 @@ class IslandWindow(QWidget):
         self._menu_open = True
         self._collapse_timer.stop()
         menu = QMenu(self)
-
-        pin_act = menu.addAction("Unpin Island" if self._pinned else "Pin Island Open")
-        pin_act.triggered.connect(self.toggle_pin)
 
         dock_menu = menu.addMenu("Dock Side")
         current_side = self._config.get("general", "dock_side", default="top")
@@ -2292,17 +2229,9 @@ class IslandWindow(QWidget):
         if (
             event.type() == QEvent.Type.ActivationChange
             and not self.isActiveWindow()
-            and self._pinned
-            and not self._menu_open
-            and time.monotonic() >= self._pin_grace_until
+            and self._state == IslandState.EXPANDED
         ):
-            self._pinned = False
-            self._sync_header_icons()
-            apply_tool_window_style(int(self.winId()), no_activate=True)
-            if self._activities.current:
-                self.set_state(IslandState.COMPACT)
-            else:
-                self._tuck_to_edge()
+            self._collapse_after_leave()
         super().changeEvent(event)
 
     def _schedule_hover_expand(self) -> None:
@@ -2322,7 +2251,7 @@ class IslandWindow(QWidget):
             self._expand_current_activity()
 
     def _collapse_after_leave(self) -> None:
-        if self._pinned or self._menu_open or self._edge_tucked or self._collapse_timer.isActive():
+        if self._menu_open or self._edge_tucked or self._collapse_timer.isActive():
             return
         self._edge_exit_timer.stop()
         delay = int(self._config.get(
@@ -2331,11 +2260,28 @@ class IslandWindow(QWidget):
         self._collapse_timer.start(delay)
 
     def _on_collapse_timeout(self) -> None:
-        if self._pinned or self._menu_open or self._edge_tucked:
+        if self._menu_open or self._edge_tucked or self._state == IslandState.HIDDEN:
             return
         if self._is_cursor_interacting():
             self._watch_for_exit()
             return
+        # A quick note can be typed with the pointer outside the panel. FocusOut
+        # resumes exit detection, so there's no need to poll while typing.
+        editor = QApplication.focusWidget()
+        if (
+            isinstance(editor, (QLineEdit, QPlainTextEdit, QTextEdit))
+            and self.isAncestorOf(editor)
+            and not editor.isReadOnly()
+        ):
+            return
+        self._collapse_panel()
+
+    def _collapse_panel(self) -> None:
+        self._collapse_timer.stop()
+        self._drag_start_x = None
+        if self._accepts_input:
+            self._accepts_input = False
+            apply_tool_window_style(int(self.winId()), no_activate=True)
         if self._activities.current:
             self.set_state(IslandState.COMPACT)
         else:
@@ -2354,7 +2300,7 @@ class IslandWindow(QWidget):
         if activity is None:
             self._compact_fallback.setText("")
             self._compact_fallback.show()
-            if not self._pinned and self._state == IslandState.COMPACT:
+            if self._state == IslandState.COMPACT:
                 self._tuck_to_edge()
             return
 
@@ -2531,15 +2477,6 @@ class IslandWindow(QWidget):
         else:
             self._page_icon.hide()
 
-    def _sync_header_icons(self) -> None:
-        fg = self._theme.color("text_secondary")
-        pin_color = self._theme.color("accent") if self._pinned else fg
-        self._pin_btn.setChecked(self._pinned)
-        self._pin_btn.setToolTip("Unpin" if self._pinned else "Pin open")
-        self._pin_btn.setAccessibleName(self._pin_btn.toolTip())
-        self._pin_btn.setIcon(make_icon("pin_filled" if self._pinned else "pin", pin_color, 18))
-        self._settings_btn.setIcon(make_icon("settings", fg, 17))
-
     def _apply_theme(self) -> None:
         self.setStyleSheet(self._theme.build_widget_stylesheet())
         for idx in self._page_populated:
@@ -2554,7 +2491,7 @@ class IslandWindow(QWidget):
             self._theme.color("accent"),
             self._theme.color("text_secondary"),
         )
-        self._sync_header_icons()
+        self._settings_btn.setIcon(make_icon("settings", self._theme.color("text_secondary"), 17))
         self.update()
 
     def _on_config_reloaded(self, _event: str, _data: Any) -> None:
