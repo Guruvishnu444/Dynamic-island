@@ -148,7 +148,9 @@ class _FollowSensorStrip(QWidget):
 
 
 class PaginationDotsBar(QWidget):
-    """Fixed hit areas stay put as the selected module and its color change."""
+    """Centered page dots with stable click targets as the selection moves."""
+
+    CELL_SIZE = 24
 
     page_clicked = Signal(int)
 
@@ -161,41 +163,46 @@ class PaginationDotsBar(QWidget):
         self._position = 0.0
         self._hover_index = -1
         self._labels: list[str] = []
-        self._tabs: list[tuple[str, QColor]] = []
-        self.setFixedHeight(36)
+        self._page_colors: list[QColor] = []
+        self.setFixedHeight(self.CELL_SIZE)
         self.setMouseTracking(True)
-
-    def set_tabs(self, tabs: list[tuple[str, QColor]]) -> None:
-        self._tabs = tabs
-        self.update()
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAccessibleName("Island pages")
 
     def set_labels(self, labels: list[str]) -> None:
         self._labels = labels
-        self._hover_index = -1
+        self._clear_hover()
 
     def set_pages(self, count: int, current: int) -> None:
         self._count = max(1, count)
         self._current = max(0, min(current, self._count - 1))
         self.set_position(float(self._current))
+        label = self._labels[self._current] if self._current < len(self._labels) else ""
+        self.setAccessibleDescription(f"{label} ({self._current + 1} of {self._count})")
+        self.setVisible(count > 1)
 
     def set_position(self, position: float) -> None:
         self._position = position % self._count
         self.update()
 
-    def set_colors(self, active: QColor, inactive: QColor) -> None:
+    def set_colors(
+        self, active: QColor, inactive: QColor, page_colors: list[QColor] | None = None,
+    ) -> None:
         self._active_color = active
         self._inactive_color = inactive
+        self._page_colors = page_colors or []
         self.update()
 
     def _dot_rects(self) -> list[QRectF]:
-        step = min(57.0 if self._tabs else 20.0, self.width() / self._count)
-        total_w = (self._count - 1) * step
-        cx0 = (self.width() - total_w) / 2.0
-        rects: list[QRectF] = []
-        for i in range(self._count):
-            cx = cx0 + i * step
-            rects.append(QRectF(cx - step / 2, 0, step, self.height()))
-        return rects
+        step = min(self.CELL_SIZE, self.width() / self._count)
+        left = (self.width() - step * self._count) / 2.0
+        return [QRectF(left + i * step, 0, step, self.height()) for i in range(self._count)]
+
+    def _clear_hover(self) -> None:
+        self._hover_index = -1
+        self.setToolTip("")
+        self.unsetCursor()
+        self.update()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         index = next((i for i, r in enumerate(self._dot_rects()) if r.contains(event.position())), -1)
@@ -208,9 +215,7 @@ class PaginationDotsBar(QWidget):
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event) -> None:
-        self._hover_index = -1
-        self.unsetCursor()
-        self.update()
+        self._clear_hover()
         super().leaveEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -223,47 +228,47 @@ class PaginationDotsBar(QWidget):
                     return
         super().mousePressEvent(event)
 
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        target = {
+            Qt.Key.Key_Left: (self._current - 1) % self._count,
+            Qt.Key.Key_Right: (self._current + 1) % self._count,
+            Qt.Key.Key_Home: 0,
+            Qt.Key.Key_End: self._count - 1,
+        }.get(event.key())
+        if target is None:
+            super().keyPressEvent(event)
+            return
+        self.page_clicked.emit(target)
+        event.accept()
+
     def paintEvent(self, _event: QPaintEvent) -> None:
         if self._count <= 1:
             return
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        cells = self._dot_rects()
-        icons = len(self._tabs) == self._count and self.height() >= 28 and cells[0].width() >= 23
-        if icons:
-            rule = QColor(self._inactive_color)
-            rule.setAlpha(38)
-            painter.fillRect(QRectF(2, 0, self.width() - 4, 1), rule)
-        for index, cell in enumerate(cells):
+        for index, cell in enumerate(self._dot_rects()):
+            # Follow fractional scroll positions, including the last-to-first wrap.
             distance = abs(index - self._position)
             weight = max(0.0, 1.0 - min(distance, self._count - distance))
             hovered = index == self._hover_index
-            if icons:
-                icon, color = self._tabs[index]
-                center = cell.center()
-                if hovered or weight > 0:
-                    tint = QColor(color)
-                    tint.setAlpha(round(34 * weight) + (18 if hovered else 0))
-                    width = min(46.0, cell.width() - 3)
-                    back = QRectF(center.x() - width / 2, 4, width, cell.height() - 5)
-                    painter.setBrush(tint)
-                    painter.drawRoundedRect(back, 9, 9)
-                ink = color if hovered or weight >= 0.5 else self._inactive_color
-                painter.drawPixmap(round(center.x() - 10), round(center.y() - 9),
-                                   make_pixmap(icon, ink, 20))
-                continue
-            height = 6.0 if hovered else 5.0
-            width = min(cell.width() * 0.8, height + weight * 10.0)
-            mark = QRectF(0, 0, width, height)
-            mark.moveCenter(cell.center())
-            painter.setOpacity(1.0 if hovered else 0.55)
+            size = 3.5 if hovered else 2.5
+            radius = min(cell.width() * 0.4, size + (4.0 - size) * weight)
+            center = cell.center()
+            if self.hasFocus() and index == self._current:
+                painter.setOpacity(1.0)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(self._inactive_color)
+                painter.drawEllipse(center, radius + 2.5, radius + 2.5)
+                painter.setPen(Qt.PenStyle.NoPen)
+            painter.setOpacity(1.0 if hovered else 0.60)
             painter.setBrush(self._inactive_color)
-            painter.drawRoundedRect(mark, height / 2, height / 2)
-            if weight > 0:
+            painter.drawEllipse(center, radius, radius)
+            if weight:
+                color = self._page_colors[index] if index < len(self._page_colors) else self._active_color
                 painter.setOpacity(weight)
-                painter.setBrush(self._tabs[index][1] if index < len(self._tabs) else self._active_color)
-                painter.drawRoundedRect(mark, height / 2, height / 2)
+                painter.setBrush(color)
+                painter.drawEllipse(center, radius, radius)
 
 
 class _SlideOverlay(QWidget):
@@ -651,17 +656,9 @@ class IslandWindow(QWidget):
         self._page_stack.currentChanged.connect(self._on_page_changed)
         exp_lay.addWidget(self._page_stack, 1)
 
-        # Keep the navigation targets centered as the current page changes.
-        self._footer_widget = QWidget(self._expanded_widget)
-        footer_lay = QHBoxLayout(self._footer_widget)
-        footer_lay.setContentsMargins(2, 0, 2, 0)
-        footer_lay.setSpacing(6)
-
-        self._dots_bar = PaginationDotsBar(self._footer_widget)
+        self._dots_bar = PaginationDotsBar(self._expanded_widget)
         self._dots_bar.page_clicked.connect(self._on_dot_clicked)
-
-        footer_lay.addWidget(self._dots_bar, 1)
-        exp_lay.addWidget(self._footer_widget)
+        exp_lay.addWidget(self._dots_bar)
 
         # Default empty page when no module provides expanded_view yet
         self._empty_page = QWidget(self._page_stack)
@@ -800,14 +797,12 @@ class IslandWindow(QWidget):
             self._page_stack.addWidget(host)
 
         self._dots_bar.set_labels([module.name for module in self._page_modules])
-        self._refresh_tab_colors()
-        self._footer_widget.setVisible(len(self._page_modules) > 1)
+        self._refresh_page_colors()
         if not self._page_modules:
             self._page_stack.addWidget(self._empty_page)
             self._page_title.setText("Edge Island")
             self._page_icon.hide()
             self._dots_bar.set_pages(1, 0)
-            self._dots_bar.hide()
             self._page_motion.set_pages(1, 0)
         else:
             target_idx = 0
@@ -819,7 +814,6 @@ class IslandWindow(QWidget):
                     if m.id == lookup_id:
                         target_idx = i
                         break
-            self._dots_bar.setVisible(len(self._page_modules) > 1)
             self._page_stack.setCurrentIndex(target_idx)
             self._page_motion.set_pages(len(self._page_modules), target_idx)
             blocker.unblock()
@@ -1057,12 +1051,12 @@ class IslandWindow(QWidget):
         if state == IslandState.EXPANDED:
             height = rect.height()
             if height < 220:
-                bar_height, spacing, margins = 18, 4, (14, 8, 14, 4)
+                spacing, margins = 4, (14, 8, 14, 4)
             elif height < 254:
-                bar_height, spacing, margins = 28, 4, (16, 6, 16, 6)
+                spacing, margins = 4, (16, 6, 16, 4)
             else:
-                bar_height, spacing, margins = 36, 8, (16, 12, 16, 10)
-            self._dots_bar.setFixedHeight(bar_height)
+                spacing, margins = 8, (16, 12, 16, 8)
+            self._dots_bar.setFixedHeight(18 if height < 220 else PaginationDotsBar.CELL_SIZE)
             self._expanded_layout.setSpacing(spacing)
             self._body_layout.setContentsMargins(*margins)
         # Lay out once at the final size. Reflowing every intermediate width
@@ -1830,7 +1824,7 @@ class IslandWindow(QWidget):
     def _is_header_or_dots_widget(self, w: QWidget) -> bool:
         cur: Optional[QWidget] = w
         while cur is not None:
-            if cur in (self._expanded_header_widget, self._footer_widget, self._dots_bar):
+            if cur in (self._expanded_header_widget, self._dots_bar):
                 return True
             if cur is self:
                 break
@@ -2460,12 +2454,11 @@ class IslandWindow(QWidget):
         duration = max(110, min(220, round(155 / speed)))
         self._page_stack.configure_transition(self._effective_page_transition(), duration)
 
-    def _refresh_tab_colors(self) -> None:
+    def _refresh_page_colors(self) -> None:
         self._page_tints = [qcolor_from_hex(self._theme.page_accents(mod.id)[0]) for mod in self._page_modules]
-        self._dots_bar.set_tabs([
-            (_PAGE_ICONS.get(mod.id, "grid"), color)
-            for mod, color in zip(self._page_modules, self._page_tints)
-        ])
+        self._dots_bar.set_colors(
+            self._theme.color("accent"), self._theme.color("text_secondary"), self._page_tints,
+        )
 
     def _sync_page_icon(self) -> None:
         index = self._page_stack.currentIndex()
@@ -2481,15 +2474,11 @@ class IslandWindow(QWidget):
         self.setStyleSheet(self._theme.build_widget_stylesheet())
         for idx in self._page_populated:
             self._page_hosts[idx].setStyleSheet(self._theme.build_widget_stylesheet(self._page_modules[idx].id))
-        self._refresh_tab_colors()
+        self._refresh_page_colors()
         self._sync_page_icon()
         neutral = self._theme.data.get("text_secondary", THEME_COLORS["text_secondary"])
         self._idle_dot.setStyleSheet(
             f"background-color: {neutral}; border-radius: 4px;"
-        )
-        self._dots_bar.set_colors(
-            self._theme.color("accent"),
-            self._theme.color("text_secondary"),
         )
         self._settings_btn.setIcon(make_icon("settings", self._theme.color("text_secondary"), 17))
         self.update()

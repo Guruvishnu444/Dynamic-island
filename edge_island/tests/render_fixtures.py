@@ -147,23 +147,13 @@ def _capture(
         layout.addWidget(header)
         layout.addWidget(widget, 1)
 
-        footer = QWidget(expanded)
-        footer_layout = QHBoxLayout(footer)
-        footer_layout.setContentsMargins(2, 0, 2, 0)
-        footer_layout.setSpacing(6)
-        toast = QLabel("", footer)
-        toast.setProperty("muted", True)
-        toast.hide()
-        dots = PaginationDotsBar(footer)
+        dots = PaginationDotsBar(expanded)
         dots.set_pages(page_count, page_index)
         dots.set_colors(
             QColor(str(_THEME_DATA["accent"])),
             QColor(str(_THEME_DATA["text_secondary"])),
         )
-        footer_layout.addWidget(toast, 0)
-        footer_layout.addWidget(dots, 1)
-        dots.setVisible(page_count > 1)
-        layout.addWidget(footer)
+        layout.addWidget(dots)
         outer.addWidget(expanded, 1)
     else:
         outer.addWidget(widget, 1)

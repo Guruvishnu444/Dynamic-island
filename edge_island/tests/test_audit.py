@@ -16,7 +16,7 @@ from edge_island.core.activity_manager import ActivityManager
 from edge_island.core.app import EdgeIslandApp
 from edge_island.core.config import DEFAULT_CONFIG, ConfigManager
 from edge_island.core.event_bus import EventBus
-from edge_island.core.island_window import IslandState, IslandWindow, _SlideOverlay
+from edge_island.core.island_window import IslandState, IslandWindow, PaginationDotsBar, _SlideOverlay
 from edge_island.core.module_base import ModuleContext
 from edge_island.core.module_loader import ModuleLoader
 from edge_island.core.theme import DEFAULT_THEME, ThemeManager
@@ -457,6 +457,44 @@ def test_island_has_flat_edges_and_no_shadow_margin(tmp_path: Path) -> None:
         activities.stop()
 
 
+def test_page_dots_are_centered_round_and_clickable() -> None:
+    app = _qt_app()
+    host = QWidget()
+    bar = PaginationDotsBar(host)
+    bar.resize(424, 24)
+    labels = [f"Page {i + 1}" for i in range(7)]
+    colors = [QColor("#ff915c"), QColor("#ffcf67")] * 4
+    bar.set_labels(labels)
+    bar.set_colors(QColor("white"), QColor("gray"), colors[:7])
+    bar.set_pages(7, 3)
+    clicks = []
+    bar.page_clicked.connect(clicks.append)
+    try:
+        host.show()
+        app.processEvents()
+        cells = bar._dot_rects()
+        assert cells[3].center().x() == bar.width() / 2
+        assert all(c.width() == c.height() == 24 for c in cells)
+        # Even the largest mark must stay well inside its invisible hit area.
+        image = bar.grab().toImage()
+        center = cells[3].center().toPoint()
+        assert image.pixelColor(center) == colors[3]
+        for offset in (QPoint(8, 0), QPoint(0, 8)):
+            assert image.pixelColor(center + offset) == image.pixelColor(1, 1)
+        for index, cell in enumerate(cells):
+            QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=cell.center().toPoint() + QPoint(9, 0))
+            assert clicks[-1] == index
+        bar.set_position(6.5)
+        assert bar._dot_rects() == cells
+        bar.resize(120, 18)
+        assert bar._dot_rects()[0].left() >= 0
+        assert bar._dot_rects()[-1].right() <= bar.width()
+        bar.set_pages(1, 0)
+        assert bar.isHidden()
+    finally:
+        host.close()
+
+
 def test_panel_exit_and_quick_return(tmp_path: Path, monkeypatch) -> None:
     app = _qt_app()
     bus = EventBus()
@@ -660,11 +698,15 @@ def test_island_navigation_and_compact_timer_with_reduced_motion(tmp_path: Path)
         assert window.size() == expanded
         assert not window._page_stack._overlay.isVisible()
         bar = window._dots_bar
-        assert len(bar._tabs) == 2 and bar.height() >= 28
+        assert len(bar._dot_rects()) == 2 and bar.height() == 24
         QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=bar._dot_rects()[0].center().toPoint())
         app.processEvents()
         assert window._page_stack.currentIndex() == 0
         assert bar._position == 0
+        QTest.keyClick(bar, Qt.Key.Key_Right)
+        assert window._page_stack.currentIndex() == 1
+        QTest.keyClick(bar, Qt.Key.Key_Home)
+        assert window._page_stack.currentIndex() == 0
         QTest.keyClick(window, Qt.Key.Key_Escape)
         assert window.size() == blade
         assert not window._animator.is_running
