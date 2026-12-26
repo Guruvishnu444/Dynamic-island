@@ -5,6 +5,7 @@
     "dock_side": "top",
     "theme": "prism",
     "auto_start": false,
+    "automatic_updates": true,
     "safe_mode_notify": true
   },
   "appearance": {

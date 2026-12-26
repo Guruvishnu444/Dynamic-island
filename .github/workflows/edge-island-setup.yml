@@ -1,0 +1,80 @@
+name: Verify Edge Island installer
+on:
+  workflow_dispatch:
+    inputs:
+      asset_id:
+        description: GitHub release asset ID for EdgeIslandSetup.exe
+        required: true
+      sha256:
+        description: Expected installer SHA-256 from the publisher
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - name: Download and verify the selected release asset
+        shell: pwsh
+        env:
+          ASSET_ID: ${{ inputs.asset_id }}
+          SHA256: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:ASSET_ID -notmatch '^\d+$' -or $env:SHA256 -notmatch '^[0-9a-f]{64}$') { throw 'Invalid input' }
+          $url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$env:ASSET_ID"
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/octet-stream' }
+          Invoke-WebRequest -Uri $url -Headers $headers -OutFile EdgeIslandSetup.exe
+          if ((Get-FileHash EdgeIslandSetup.exe).Hash -ne $env:SHA256) { throw 'Installer checksum mismatch' }
+
+      - name: Test per-user installation, automatic update, launch and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Edge Island'
+          $exe = Join-Path $dir 'EdgeIsland.exe'
+          $startup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Edge Island.lnk'
+          $data = Join-Path $env:LOCALAPPDATA 'EdgeIsland'
+          $setup = (Resolve-Path .\EdgeIslandSetup.exe).Path
+          function Invoke-InstallerTest($file, $options) {
+            $p = Start-Process -FilePath $file -WindowStyle Hidden -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log $options"
+            if (-not $p.WaitForExit(90000) -or $p.ExitCode -ne 0) {
+              Get-Content install.log -Tail 25
+              throw "Setup error $($p.ExitCode)"
+            }
+          }
+          if (Test-Path $dir) { throw 'Expected a clean runner' }
+          Invoke-InstallerTest $setup ''
+          foreach ($path in @($link, $exe, "$dir\installed.ini", "$dir\unins000.exe")) {
+            if (-not (Test-Path $path)) { throw "Missing $path" }
+          }
+          if ((Get-ItemPropertyValue $startup EdgeIsland) -ne ('"' + $exe + '"')) { throw 'Startup registration failed' }
+          Write-Host "Installed $((Get-Item $exe).VersionInfo.ProductVersion) and registered sign-in startup."
+          Remove-ItemProperty -Path $startup -Name EdgeIsland
+          New-Item -ItemType Directory -Path $data -Force | Out-Null
+          Set-Content -Path "$data\preserve.txt" -Value 'test'
+          Invoke-InstallerTest $setup '/NOCLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /EDGEUPDATE=1'
+          if (Get-ItemProperty $startup -Name EdgeIsland -ErrorAction SilentlyContinue) { throw 'Update reset startup opt-out' }
+          $log = "$data\logs\edge_island.log"
+          for ($i=0; $i -lt 40; $i++) {
+            if ((Test-Path $log) -and (Select-String 'Edge Island started \(modules=7\)' $log -Quiet)) { break }
+            Start-Sleep -Seconds 1
+          }
+          if ($i -ge 40) {
+            if (Test-Path $log) { Get-Content $log -Tail 30 }
+            throw 'Upgrade did not restart all seven modules'
+          }
+          $app = @(Get-Process EdgeIsland | Where-Object Path -eq $exe)
+          if ($app.Count -ne 1) { throw 'Expected exactly one Edge Island process' }
+          Write-Host 'Update preserved startup opt-out and launched all seven modules.'
+          $app[0].Kill()
+          $app[0].WaitForExit()
+          Invoke-InstallerTest "$dir\unins000.exe" ''
+          if ((Test-Path $exe) -or (Test-Path $link) -or (Get-Content "$data\preserve.txt") -ne 'test') {
+            throw 'Uninstall did not clean up the app or preserve user data'
+          }
+          Write-Host 'Uninstall removed the app and kept user data.'

@@ -7,8 +7,9 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+from edge_island import __version__
 from edge_island.core.logger import get_logger
 from edge_island.core.theme import THEME_COLORS, qcolor_from_hex
 
@@ -46,12 +47,16 @@ class TrayManager(QObject):
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
-        self._tray = QSystemTrayIcon(_create_tray_icon(), self)
-        self._tray.setToolTip("Edge Island")
+        icon = QApplication.windowIcon()
+        self._tray = QSystemTrayIcon(_create_tray_icon() if icon.isNull() else icon, self)
+        self._tray.setToolTip(f"Edge Island {__version__}")
 
         menu = QMenu()
         self._show_act = menu.addAction("Show / Hide Island")
         self._show_act.triggered.connect(on_toggle_show)
+
+        self._update_act = menu.addAction("Check for updates")
+        self._update_act.setVisible(False)
 
         self._settings_act = menu.addAction("Settings...")
         self._settings_act.triggered.connect(on_settings)
@@ -75,6 +80,14 @@ class TrayManager(QObject):
             else None
         )
         self._tray.show()
+
+    def set_update_action(self, check: Callable[[], None]) -> None:
+        self._update_act.setVisible(True)
+        self._update_act.triggered.connect(check)
+
+    def set_update_status(self, label: str = "Check for updates", enabled: bool = True) -> None:
+        self._update_act.setText(label)
+        self._update_act.setEnabled(enabled)
 
     def set_paused(self, paused: bool) -> None:
         self._pause_act.setChecked(paused)

@@ -286,16 +286,6 @@ def _media_fixtures(
     config.data["module_settings"]["media"]["art_style"] = "square"
     media.on_event("config_reloaded", config.data)
 
-    media._on_island_state("island_state_changed", "compact")
-    media._on_current_page_changed("current_page_changed", "")
-    compact = media.compact_view()
-    assert compact is not None
-    compact_path = shots / "media_compact.png"
-    _capture(compact, compact_path, width=44, height=44, include_shell=False)
-    paths.append(compact_path)
-    media._on_island_state("island_state_changed", "expanded")
-    media._on_current_page_changed("current_page_changed", "media")
-
     marquee_title = "A long title that demonstrates the delayed marquee behavior after a short pause"
     media._apply_snapshot(MediaSnapshot(
         session_id="fixture-session",

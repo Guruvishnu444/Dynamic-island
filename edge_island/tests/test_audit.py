@@ -706,15 +706,31 @@ def test_media_layout_and_seeking_with_multiple_sources(tmp_path: Path, monkeypa
         media.ctx.activity_manager.stop()
 
 
-def test_media_animation_timer_stops_for_compact_circle_only() -> None:
+def test_playback_leaves_the_edge_clear_and_controls_available(tmp_path: Path) -> None:
     _qt_app()
-    module = MediaModule()
-    module._snapshot.is_playing = True
-    module._island_state = "compact"
-    module._island_visible = True
-    module._media_page_visible = True
-    module._update_tick_timer()
-    assert not module._tick_timer.isActive()
+    bus = EventBus()
+    config = ConfigManager(tmp_path / "config.json", bus)
+    activities = ActivityManager(bus)
+    media = MediaModule()
+    media.ctx = ModuleContext(tmp_path, config, ThemeManager(tmp_path / "themes", bus), bus, activities)
+    try:
+        media._on_current_page_changed("", "media")
+        for status in ("PLAYING", "PAUSED", "PLAYING", "STOPPED"):
+            media._apply_snapshot(MediaSnapshot(
+                session_id="music", title="Test track", status=status, is_playing=status == "PLAYING"
+            ))
+            assert activities.current is None
+            assert media.compact_view() is None
+            assert not media._tick_timer.isActive()
+            if status == "PLAYING":
+                assert media.is_active()
+                media._on_island_state("", "expanded")
+                assert media._tick_timer.isActive()
+                media._on_island_state("", "compact")
+                assert not media._tick_timer.isActive()
+    finally:
+        media._tick_timer.stop()
+        activities.stop()
 
 
 def test_config_boolean_strings_do_not_enable_privacy_sensitive_features(tmp_path: Path) -> None:

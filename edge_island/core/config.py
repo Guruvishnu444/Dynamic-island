@@ -31,6 +31,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "dock_side": "top",
         "theme": "prism",
         "auto_start": False,
+        "automatic_updates": True,
         "safe_mode_notify": True,
     },
     "appearance": {
@@ -464,6 +465,7 @@ class ConfigManager(QObject):
         cfg["config_version"] = CONFIG_VERSION
         gen = cfg["general"]
         gen["auto_start"] = _strict_bool(gen.get("auto_start"), False)
+        gen["automatic_updates"] = _strict_bool(gen.get("automatic_updates"), True)
         gen["safe_mode_notify"] = _strict_bool(gen.get("safe_mode_notify"), True)
         if gen.get("dock_side") not in VALID_DOCK_SIDES:
             gen["dock_side"] = "top"

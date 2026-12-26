@@ -48,6 +48,8 @@ from edge_island.core.hotkeys import HotkeyManager
 from edge_island.core.module_loader import ModuleLoader
 from edge_island.core.persistence import atomic_write_text
 from edge_island.core.theme import THEME_COLORS, ThemeManager, qt_css_color
+from edge_island import __version__
+from edge_island.core.updates import installed
 from edge_island.core.winutil import get_app_dir, get_auto_start, get_data_dir, set_auto_start
 from edge_island.ui.widgets.color_button import ColorSwatchButton, PillPreviewWidget
 from edge_island.ui.widgets.icons import make_icon
@@ -418,11 +420,16 @@ class SettingsWindow(QWidget):
             "Hide removes the edge blade during fullscreen. Minimal keeps only the blade visible and noninteractive."
         )
 
-        self._autostart_chk = QCheckBox("Start Edge Island with Windows (HKCU Run)")
+        self._autostart_chk = QCheckBox("Start Edge Island when I sign in")
+        self._updates_chk = QCheckBox("Download updates and install at next launch")
+        self._updates_chk.setToolTip("Checks GitHub daily and verifies each download before installation.")
 
         sys_form.addRow("", self._autohide_chk)
         sys_form.addRow("Auto-Hide Mode:", self._autohide_mode)
         sys_form.addRow("", self._autostart_chk)
+        if installed():
+            sys_form.addRow("", self._updates_chk)
+        sys_form.addRow("Version", QLabel(f"Edge Island {__version__}"))
         layout.addWidget(sys_box)
 
         layout.addStretch(1)
@@ -952,7 +959,8 @@ class SettingsWindow(QWidget):
             mon_match = self._monitor_box.findData(mon_val)
             self._monitor_box.setCurrentIndex(mon_match if mon_match >= 0 else 0)
             self._dock_box.setCurrentText(str(gen.get("dock_side", "top")))
-            self._autostart_chk.setChecked(bool(gen.get("auto_start", False)) or get_auto_start())
+            self._autostart_chk.setChecked(get_auto_start())
+            self._updates_chk.setChecked(bool(gen.get("automatic_updates", True)))
 
             beh = cfg["behavior"]
             self._hover_chk.setChecked(bool(beh.get("hover_expand", True)))
@@ -1170,7 +1178,11 @@ class SettingsWindow(QWidget):
 
         auto_start = self._autostart_chk.isChecked()
         cfg["general"]["auto_start"] = auto_start
-        set_auto_start(auto_start, _startup_command())
+        if installed():
+            cfg["general"]["automatic_updates"] = self._updates_chk.isChecked()
+        if auto_start != get_auto_start() and not set_auto_start(auto_start, _startup_command()):
+            self._show_status("Windows could not change the startup setting")
+            return
 
         cfg["behavior"]["hover_expand"] = self._hover_chk.isChecked()
         cfg["behavior"]["middle_click_play_pause"] = self._mid_click_chk.isChecked()

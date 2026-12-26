@@ -41,6 +41,7 @@ def main() -> int:
 
     output_dir = DIST_DIR / "EdgeIsland"
     shutil.copytree(EDGE_DIR / "themes", output_dir / "themes", dirs_exist_ok=True)
+    shutil.copy2(EDGE_DIR / "packaging" / "EdgeIsland.ico", output_dir / "EdgeIsland.ico")
     modules_out = output_dir / "modules"
     modules_out.mkdir(parents=True, exist_ok=True)
     for module_file in (EDGE_DIR / "modules").glob("*.py"):

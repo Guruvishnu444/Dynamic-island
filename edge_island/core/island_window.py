@@ -1084,10 +1084,7 @@ class IslandWindow(QWidget):
             self._idle_widget.hide()
             self._compact_widget.show()
             self._expanded_widget.hide()
-            self._sync_compact_layout()
-            margins = 0 if self._compact_circle_active() else 12
-            vertical = 0 if self._compact_circle_active() else 5
-            self._body_layout.setContentsMargins(margins, vertical, margins, vertical)
+            self._body_layout.setContentsMargins(12, 5, 12, 5)
         elif state == IslandState.EXPANDED:
             self._ensure_page_populated(self._page_stack.currentIndex())
             self._idle_widget.hide()
@@ -1131,24 +1128,6 @@ class IslandWindow(QWidget):
             return
         self._resize_shell(self._state)
 
-    def _compact_circle_active(self) -> bool:
-        return bool(
-            self._compact_active_child is not None
-            and self._compact_active_child.property("compactCircle") is True
-        )
-
-    def _sync_compact_layout(self) -> None:
-        circle = self._compact_circle_active()
-        margin = 0 if circle else 6
-        self._compact_layout.setContentsMargins(margin, 0, margin, 0)
-        self._compact_layout.setSpacing(0 if circle else 8)
-        if self._state == IslandState.COMPACT:
-            body_margin = 0 if circle else 12
-            body_vertical = 0 if circle else 5
-            self._body_layout.setContentsMargins(
-                body_margin, body_vertical, body_margin, body_vertical
-            )
-
     def _target_screen(self) -> Optional[QScreen]:
         screens = QApplication.screens()
         if not screens:
@@ -1186,8 +1165,7 @@ class IslandWindow(QWidget):
         off_x = int(app_cfg.get("offset_x", 0))
         off_y = int(app_cfg.get("offset_y", 0))
         shape = str(app_cfg.get("shape", "pill"))
-        compact_circle = state == IslandState.COMPACT and self._compact_circle_active()
-        notch = shape == "notch" and not compact_circle
+        notch = shape == "notch"
         edge_pad = 0 if notch else self._EDGE_GAP
 
         sizes = self._config.get("sizes", default={})
@@ -1195,12 +1173,9 @@ class IslandWindow(QWidget):
             w = float(sizes.get("idle_width", 164)) * scale
             h = float(sizes.get("idle_height", 32)) * scale
         elif state == IslandState.COMPACT:
-            if compact_circle:
-                w = h = 44.0 * scale
-            else:
-                w = float(sizes.get("compact_width", 290)) * scale
-                h = float(sizes.get("compact_height", 42)) * scale
-            if not compact_circle and self._compact_active_child is not None:
+            w = float(sizes.get("compact_width", 290)) * scale
+            h = float(sizes.get("compact_height", 42)) * scale
+            if self._compact_active_child is not None:
                 hint = self._compact_active_child.property("compactWidthHint")
                 if isinstance(hint, (int, float)) and hint > 0:
                     w = min(w, float(hint) * scale)
@@ -1224,9 +1199,7 @@ class IslandWindow(QWidget):
             x = float(s_geom.x() + s_geom.width() - w - edge_pad + off_x)
             y = s_geom.y() + (s_geom.height() - h) / 2.0 + off_y
 
-        if compact_circle:
-            base_r = min(w, h) / 2.0
-        elif notch:
+        if notch:
             base_r = float(sizes.get("notch_radius", 16)) * scale
         elif shape == "rounded-rect":
             base_r = min(10.0 * scale, float(sizes.get("corner_radius", DEFAULT_CONFIG["sizes"]["corner_radius"])) * scale)
@@ -1768,9 +1741,7 @@ class IslandWindow(QWidget):
         return path
 
     def _is_notch(self) -> bool:
-        return self._config.get("appearance", "shape", default="pill") == "notch" and not (
-            self._state == IslandState.COMPACT and self._compact_circle_active()
-        )
+        return self._config.get("appearance", "shape", default="pill") == "notch"
 
     def _point_in_pill(self, pos: QPoint) -> bool:
         if self._edge_tucked:
@@ -2377,7 +2348,7 @@ class IslandWindow(QWidget):
             self._tuck_to_edge()
 
     def _on_activity_changed(self, activity: Optional[Activity]) -> None:
-        # A timer tick or media position update can reuse the mounted view.
+        # A timer tick can reuse the mounted view.
         if activity and self._compact_active_child is not None and activity.compact_widget is self._compact_active_child:
             return
         # Clear old compact child
@@ -2385,7 +2356,6 @@ class IslandWindow(QWidget):
             self._compact_layout.removeWidget(self._compact_active_child)
             self._compact_active_child.hide()
             self._compact_active_child = None
-            self._sync_compact_layout()
 
         if activity is None:
             self._compact_fallback.setText("")
@@ -2408,7 +2378,6 @@ class IslandWindow(QWidget):
             self._compact_layout.addWidget(widget)
             widget.show()
             self._compact_active_child = widget
-            self._sync_compact_layout()
         else:
             text = activity.title
             if activity.subtitle:
@@ -2504,9 +2473,6 @@ class IslandWindow(QWidget):
         if state == IslandState.IDLE:
             target_lay, target_parent = self._idle_layout, self._idle_widget
         elif state == IslandState.COMPACT:
-            if self._compact_circle_active():
-                self._mascot_widget.hide()
-                return
             target_lay, target_parent = self._compact_layout, self._compact_widget
         elif state == IslandState.EXPANDED:
             target_lay, target_parent = self._expanded_header, self._expanded_widget

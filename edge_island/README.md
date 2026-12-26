@@ -2,7 +2,19 @@
 
 A lightweight Dynamic Island and screen-edge blade for Windows 11 (and Windows 10) built with Python 3.12, PySide6, WinRT / signed PowerShell SMTC fallback, and native Win32 APIs.
 
-## Quick Start
+## Install on Windows
+
+[Download Edge Island](https://guruvishnu444.github.io/Dynamic-island/) for 64-bit Windows 10 or 11, or [view the release files and checksum](https://github.com/Guruvishnu444/Dynamic-island/releases/latest). Quit Edge Island before running setup. Python is bundled.
+
+The installer has no Windows publisher certificate. If Windows Application Control blocks it, leave your security settings enabled.
+
+- Setup adds a Start menu shortcut. Start at sign-in is selected by default.
+- Hover over the thin line at the top center or press `Ctrl+Alt+I`. Right-click the tray icon to open Settings.
+- Under Shell, control startup and automatic updates. Installed copies look for a newer stable release after launch and daily. The app verifies the signed manifest and the downloaded installer, then applies it at the next launch. To update sooner, use the tray menu.
+- Source and portable copies do not self-update. To uninstall a setup installation, quit from the tray and use Windows Settings → Apps. Local data stays in `%LOCALAPPDATA%\EdgeIsland`.
+- [Build and publish a Windows release](RELEASING.md).
+
+## Run from source
 
 ```powershell
 # Launch hidden (pythonw.exe / CPython)
@@ -26,6 +38,7 @@ A lightweight Dynamic Island and screen-edge blade for Windows 11 (and Windows 1
   - **Prism** is the default theme. The 464 × 220 panel blends between page colors as you switch tabs. Music uses lavender and pink, Notes uses gold and peach, Timer uses cyan and blue, Calendar uses coral and apricot, System Info uses mint and teal, Clipboard uses sky blue and periwinkle, and File Tray uses lime and gold.
   - In Settings → Style, you can change the Music accent or switch to **Midnight Blue** (`default`) for a single accent across pages. The collapsed edge line has a separate color setting.
 - **Built-in Modules (Default Page Order)**:
+  - Music playback leaves the edge line in place. Open the Music tab for artwork, track details and playback controls.
   - `media`: SMTC chain (`winrt` -> `winsdk` -> signed hidden `powershell.exe` WindowsRuntime `AsTask` JSON-lines helper -> Win32 media keys with one-time notice).
   - `sticky_notes`: Local atomic storage in `%LOCALAPPDATA%\EdgeIsland\notes.json` (`.bak` + corrupt recovery), Text & Checklist modes, NFKD diacritic-insensitive search, monochrome or classic palettes, `Ctrl+Alt+N` quick note, `Ctrl+Shift+V` paste-as-note, pop-out floating sticky windows (hide in fullscreen), single-timer reminders (Snooze/Done + tray alert), Markdown export, JSON backup/restore.
   - `timer`: Countdown presets, custom timer, stopwatch, Pomodoro cycles.
@@ -50,7 +63,6 @@ Recorded process measurements for Edge Island; collection details and dates foll
 | --- | --- | --- | --- |
 | Source startup (no media session) | `0.006%` | `44.1 MB` | `85.9 MB` |
 | Expanded view | `0.80%` | `51.5 MB` | `108.5 MB` |
-| Music playing (compact + tick) | `1.60%` | `51.3 MB` | `107.8 MB` |
 
 The source row is a 60-second process sample from 2026-12-05. CPU is the process CPU-time delta divided by elapsed time and logical processor count; RAM columns are mean private bytes and working-set RSS. The expanded-view and music-playing rows above are earlier measurements and were not re-sampled in this session.
 

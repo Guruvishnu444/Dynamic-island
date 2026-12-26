@@ -746,10 +746,6 @@ class MediaModule(IslandModule):
         self._tick_timer.setInterval(33)
         self._tick_timer.timeout.connect(self._on_progress_tick)
 
-        # Compact UI
-        self._compact: Optional[QWidget] = None
-        self._c_art: Optional[QLabel] = None
-
         # Expanded UI
         self._expanded: Optional[QWidget] = None
         self._e_session_box: Optional[QComboBox] = None
@@ -840,27 +836,6 @@ class MediaModule(IslandModule):
 
     def is_active(self) -> bool:
         return bool(self._snapshot.title) and self._snapshot.status in ("PLAYING", "PAUSED", "OPENED")
-
-    def compact_view(self) -> Optional[QWidget]:
-        if self._compact is None:
-            w = QWidget()
-            w.setObjectName("MediaCompactCircle")
-            w.setProperty("compactCircle", True)
-            w.setFixedSize(44, 44)
-            lay = QVBoxLayout(w)
-            lay.setContentsMargins(2, 2, 2, 2)
-            lay.setSpacing(0)
-            lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-            self._c_art = QLabel("")
-            self._c_art.setFixedSize(40, 40)
-            self._c_art.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._c_art.setCursor(Qt.CursorShape.PointingHandCursor)
-            self._c_art.setToolTip("Open media controls")
-            lay.addWidget(self._c_art, 0, Qt.AlignmentFlag.AlignCenter)
-            self._compact = w
-            self._sync_ui()
-        return self._compact
 
     def expanded_view(self) -> Optional[QWidget]:
         if self._expanded is None:
@@ -1658,21 +1633,6 @@ class MediaModule(IslandModule):
         if self.ctx:
             self.ctx.event_bus.emit("media_updated", snap)
 
-            if snap.title and snap.status in ("PLAYING", "PAUSED"):
-                self.ctx.activity_manager.push(
-                    Activity(
-                        id="media_now_playing",
-                        source=self.id,
-                        priority=self.priority,
-                        title=snap.title,
-                        subtitle=snap.artist or snap.app_name,
-                        compact_widget=self.compact_view(),
-                        duration_ms=0,
-                    )
-                )
-            else:
-                self.ctx.activity_manager.remove("media_now_playing")
-
     def diagnostics_summary(self) -> str:
         """Describe the current artwork source and SMTC thumbnail dimensions."""
         snap = self._snapshot
@@ -1776,7 +1736,7 @@ class MediaModule(IslandModule):
 
     @staticmethod
     def _record_cover(size: int, radius: int, colors: tuple[str, str], dpr: float) -> QPixmap:
-        """Fallback cover drawn once per scale and palette, including on the compact circle."""
+        """Fallback cover drawn once per scale and palette."""
         pixels = round(size * dpr)
         art = QPixmap(pixels, pixels)
         art.setDevicePixelRatio(dpr)
@@ -1855,13 +1815,13 @@ class MediaModule(IslandModule):
         enabled = self.ctx.config.get("modules", "enabled", default=[])
         return isinstance(enabled, list) and "visualizer" in enabled
 
+    def _refresh_visibility(self) -> None:
+        self._island_visible = not self._paused and self._island_state == "expanded" and self._media_page_visible
+        self._update_tick_timer()
+
     def _on_current_page_changed(self, _event: str, page_id: Any) -> None:
         self._media_page_visible = str(page_id) == self.id
-        self._island_visible = not self._paused and (
-            self._island_state == "compact"
-            or (self._island_state == "expanded" and self._media_page_visible)
-        )
-        self._update_tick_timer()
+        self._refresh_visibility()
 
     def _on_visualizer_levels(self, _event: str, levels: Any) -> None:
         if isinstance(levels, (list, tuple)):
@@ -1902,11 +1862,7 @@ class MediaModule(IslandModule):
 
     def _update_tick_timer(self) -> None:
         now = time.monotonic()
-        media_view_visible = (
-            self._island_visible
-            and self._island_state == "expanded"
-            and self._media_page_visible
-        )
+        media_view_visible = self._island_visible
         is_playing_visible = self._snapshot.is_playing and media_view_visible
         for label in (self._e_title, self._e_artist):
             if label is not None:
@@ -1932,11 +1888,7 @@ class MediaModule(IslandModule):
         self._last_anim_tick = now
         s = self._snapshot
         animated = self._animations_enabled()
-        media_view_visible = (
-            self._island_visible
-            and self._island_state == "expanded"
-            and self._media_page_visible
-        )
+        media_view_visible = self._island_visible
         playing = s.is_playing and media_view_visible and animated
 
         progress_animating = self._progress_animation and self._progress_animation.state() == QPropertyAnimation.State.Running
@@ -1994,14 +1946,6 @@ class MediaModule(IslandModule):
         accent = str(theme.get("accent", "currentColor"))
         track_color = str(theme.get("border", "currentColor"))
         image = self._art_cache.get(s.art_key)
-
-        if self._compact is not None:
-            self._set_art_tile(self._c_art, image, 40, 20, muted)
-            tooltip = "Open media controls"
-            if s.title:
-                tooltip = f"{s.title} — {s.artist}" if s.artist else s.title
-                tooltip += " · Hover or click to expand"
-            self._c_art.setToolTip(tooltip)
 
         if self._expanded is not None:
             for button in (
@@ -2216,18 +2160,10 @@ class MediaModule(IslandModule):
 
     def _on_island_state(self, _event: str, state: Any) -> None:
         self._island_state = str(state)
-        self._island_visible = not self._paused and (
-            self._island_state == "compact"
-            or (self._island_state == "expanded" and self._media_page_visible)
-        )
-        self._update_tick_timer()
+        self._refresh_visibility()
 
     def _on_island_paused(self, _event: str, paused: Any) -> None:
         self._paused = bool(paused)
-        self._island_visible = not self._paused and (
-            self._island_state == "compact"
-            or (self._island_state == "expanded" and self._media_page_visible)
-        )
-        self._update_tick_timer()
+        self._refresh_visibility()
         if self._ps_proc is not None:
             self._send_ps_cmd({"cmd": "pause" if paused else "resume"})

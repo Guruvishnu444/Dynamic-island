@@ -8,6 +8,7 @@ import shutil
 from typing import Any, Optional
 
 from PySide6.QtCore import QObject, QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
@@ -22,6 +23,7 @@ from edge_island.core.module_loader import ModuleLoader
 from edge_island.core.persistence import atomic_write_text
 from edge_island.core.theme import ThemeManager
 from edge_island.core.tray import TrayManager
+from edge_island.core.updates import UpdateService, installed, launch_pending
 from edge_island.core.winutil import (
     QUNS_BUSY,
     QUNS_PRESENTATION_MODE,
@@ -65,6 +67,7 @@ class EdgeIslandApp(QObject):
         self._ipc_server: Optional[QLocalServer] = None
         self._ipc_buffers: dict[QLocalSocket, bytearray] = {}
         self._tray: Optional[TrayManager] = None
+        self._updates: UpdateService | None = None
         self._window: Optional[IslandWindow] = None
         self._loader: Optional[ModuleLoader] = None
         self._hotkeys: Optional[HotkeyManager] = None
@@ -107,10 +110,19 @@ class EdgeIslandApp(QObject):
 
         qt_app.setQuitOnLastWindowClosed(False)
         qt_app.setApplicationName("Edge Island")
+        icon = self.app_dir / "EdgeIsland.ico"
+        if not icon.is_file():
+            icon = self.app_dir / "packaging" / "EdgeIsland.ico"
+        if icon.is_file():
+            qt_app.setWindowIcon(QIcon(str(icon)))
         self._start_ipc_server()
 
         self.bus = EventBus(self)
         self.config = ConfigManager(self.config_path, self.bus, self)
+        update_folder = self.data_dir / "updates"
+        auto_update = self.config.get("general", "automatic_updates", default=True) and not self.config.safe_mode
+        if installed() and auto_update and launch_pending(update_folder):
+            return 0
         self.theme = ThemeManager(
             self.themes_dir,
             self.bus,
@@ -134,9 +146,12 @@ class EdgeIslandApp(QObject):
             on_settings=self.open_settings,
             on_toggle_pause=self._toggle_pause,
             on_quit=self.quit,
-            app_dir=self.app_dir,
+            app_dir=self.data_dir,
             parent=self,
         )
+        if installed():
+            self._updates = UpdateService(update_folder, self._tray, self.quit, self)
+            self._updates.configure(auto_update)
 
         self._loader = ModuleLoader(self.app_dir / "modules")
         self._loader.discover()
@@ -300,6 +315,8 @@ class EdgeIslandApp(QObject):
         self._sync_dnd_timer()
 
     def _on_config_reloaded(self, _event: str, _data: Any) -> None:
+        if self._updates:
+            self._updates.configure(self.config.get("general", "automatic_updates", default=True) and not self.config.safe_mode)
         if self._loader and self._window:
             ordered = self._loader.sync_with_config(self._ctx)
             self._window.set_modules(ordered)
@@ -483,6 +500,8 @@ class EdgeIslandApp(QObject):
         if self._cleanup_done:
             return
         self._cleanup_done = True
+        if self._updates:
+            self._updates.configure(False)
         self._autohide_timer.stop()
         self._privacy_timer.stop()
         self._lock_keys_timer.stop()
