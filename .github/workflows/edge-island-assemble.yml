@@ -1,0 +1,71 @@
+name: Reassemble Edge Island draft installer
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Numeric draft release ID
+        required: true
+      sha256:
+        description: SHA-256 of the original local installer
+        required: true
+
+permissions: {}
+
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Verify transfer parts and attach the original setup to the draft
+        shell: python
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+          SHA256: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+
+          def api(endpoint, *args):
+              return subprocess.check_output(["gh", "api", endpoint, *args])
+
+          release_id = os.environ["RELEASE_ID"]
+          expected = os.environ["SHA256"].lower()
+          if not re.fullmatch(r"[0-9]+", release_id) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+              raise SystemExit("Invalid release ID or checksum")
+          root = "repos/" + os.environ["GITHUB_REPOSITORY"] + "/releases/"
+          release = json.loads(api(root + release_id))
+          if not release["draft"] or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", release["tag_name"]):
+              raise SystemExit("Expected a draft with a stable version tag")
+          output = Path("EdgeIslandSetup.exe")
+          prefix = "setup-" + expected[:8] + "-"
+          assets = {a["name"]: a for a in release["assets"]}
+          parts = sorted(name for name in assets if name.startswith(prefix))
+          size = sum(assets[name]["size"] for name in parts)
+          if output.name in assets or not parts or not 0 < size <= 256 * 1024 * 1024:
+              raise SystemExit("Missing parts, unexpected size or existing installer")
+          with output.open("xb") as dest:
+              for index, name in enumerate(parts):
+                  part = assets[name]
+                  if name != f"{prefix}{index:03}.part" or part["size"] > 8 * 1024 * 1024:
+                      raise SystemExit("Invalid part name, order or size")
+                  data = api(root + "assets/" + str(part["id"]), "-H", "Accept: application/octet-stream")
+                  if "sha256:" + hashlib.sha256(data).hexdigest() != part["digest"]:
+                      raise SystemExit("Transfer part checksum mismatch")
+                  dest.write(data)
+          with output.open("rb") as stream:
+              if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                  raise SystemExit("Full installer checksum mismatch")
+          url = "https://uploads.github.com/" + root + release_id + "/assets?name=" + output.name
+          result = json.loads(api(url, "--method", "POST", "--input", output.name,
+                                  "-H", "Content-Type: application/octet-stream"))
+          if result["digest"] != "sha256:" + expected or result["size"] != size:
+              raise SystemExit("Uploaded asset mismatch")
+          print(f"Verified {len(parts)} parts and {size} installer bytes in the draft.")
