@@ -2,7 +2,33 @@
 const byId = id => document.getElementById(id);
 const panes = [...document.querySelectorAll(".pane")];
 const tabs = byId("tabs");
-const colors = ["#c0abff","#ffcf87","#91deff","#ffa89d","#6fe4c9","#95bcff","#c7e890"];
+const colors = ["#FF915C","#FFCF67","#78CEFF","#FF8382","#58DFBB","#BAA6FF","#BADF75"];
+const names = ["Now Playing","Sticky Notes","Timer","Calendar","System Info","Clipboard","File Tray"];
+const demo = byId("demo");
+const blade = document.querySelector(".blade");
+
+function showPreview(expanded) {
+  demo.hidden = !expanded;
+  blade.setAttribute("aria-expanded",String(expanded));
+  byId("hint").textContent = expanded ? "Try the tabs in the island" : (matchMedia("(hover: hover)").matches ? "Hover over the black line to open" : "Tap the black line to open");
+}
+byId("minimize").onclick = event => {
+  showPreview(false);
+  if (event.detail === 0) blade.focus();
+};
+blade.onclick = () => {
+  showPreview(true);
+  tabs.querySelector('[aria-selected=true]').focus({preventScroll:true});
+};
+blade.onpointerenter = event => {
+  if (event.pointerType === "mouse") showPreview(true);
+};
+demo.onkeydown = event => {
+  if (event.key === "Escape") {
+    showPreview(false);
+    blade.focus();
+  }
+};
 const icons = ["music","note","timer","calendar","system","clipboard","folder"];
 
 function selectTab(index) {
@@ -12,13 +38,17 @@ function selectTab(index) {
     tab.setAttribute("aria-selected", i === index);
     tab.tabIndex = i === index ? 0 : -1;
   });
-  tabs.parentElement.style.setProperty("--accent", colors[index]);
+  byId("section").textContent = names[index];
+  document.querySelector(".bar use").setAttribute("href","#"+icons[index]);
+  demo.style.setProperty("--accent", colors[index]);
 }
 
 panes.forEach((pane,index) => {
   const tab = document.createElement("button");
   tab.setAttribute("role","tab");
   tab.setAttribute("aria-controls",pane.id);
+  tab.id = "tab"+index;
+  pane.setAttribute("aria-labelledby",tab.id);
   tab.title = pane.getAttribute("aria-label");
   tab.setAttribute("aria-label",tab.title);
   tab.innerHTML = '<svg aria-hidden="true"><use href="#' + icons[index] + '"/></svg>';
@@ -34,6 +64,11 @@ panes.forEach((pane,index) => {
   tabs.append(tab);
 });
 selectTab(0);
+document.querySelector('nav a[href="#preview"]').onclick = () => {
+  showPreview(true);
+  tabs.querySelector('[aria-selected=true]').focus({preventScroll:true});
+};
+
 byId("date").textContent = new Intl.DateTimeFormat("en", {weekday:"long",month:"long",day:"numeric"}).format(new Date());
 
 const wave = document.querySelector(".wave");
@@ -65,7 +100,12 @@ function drawTrack() {
   byId("toggle").setAttribute("aria-label", playing ? "Pause preview" : "Play preview");
   byId("toggle").querySelector("use").setAttribute("href",playing ? "#pause" : "#play");
 }
+const active = id => byId(id).getAttribute("aria-pressed") === "true";
+for (const name of ["shuffle","repeat"]) {
+  byId(name).onclick = () => byId(name).setAttribute("aria-pressed", String(!active(name)));
+}
 function skip(offset) {
+  if (active("shuffle") && offset > 0) offset = 1 + Math.floor(Math.random()*(tracks.length-1));
   track = (track + offset + tracks.length) % tracks.length;
   position = 0;
   drawTrack();
@@ -91,8 +131,8 @@ byId("start").onclick = () => {
 };
 byId("reset").onclick = () => {deadline = 0; remaining = 1500; drawTime();};
 setInterval(() => {
-  if (playing && !document.hidden && !panes[0].hidden) {
-    if (++position >= tracks[track][2]) skip(1);
+  if (playing && !document.hidden && !demo.hidden && !panes[0].hidden) {
+    if (++position >= tracks[track][2]) skip(active("repeat") ? 0 : 1);
     else drawTrack();
   }
   if (deadline) drawTime();
