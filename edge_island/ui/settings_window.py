@@ -48,6 +48,7 @@ from edge_island.core.config import (
 )
 from edge_island.core.event_bus import EventBus
 from edge_island.core.hotkeys import HotkeyManager
+from edge_island.core.logger import get_logger
 from edge_island.core.module_loader import ModuleLoader
 from edge_island.core.persistence import atomic_write_text
 from edge_island.core.theme import THEME_COLORS, ThemeManager, contrast_text_for
@@ -57,6 +58,8 @@ from edge_island.core.winutil import get_app_dir, get_auto_start, get_data_dir, 
 from edge_island.ui.widgets.color_button import ColorSwatchButton, PillPreviewWidget
 from edge_island.ui.widgets.icons import make_icon
 from edge_island.ui.widgets.scroll import configure_list_scrolling
+
+log = get_logger("ui.settings_window")
 
 
 def _startup_command() -> str:
@@ -1043,6 +1046,7 @@ class SettingsWindow(QWidget):
             self._on_theme_selected(new_name)
             self._show_status(f"Imported theme '{new_name}'")
         except Exception as exc:
+            log.debug("Could not import or select the theme", exc_info=True)
             QMessageBox.warning(self, "Import Failed", str(exc))
 
     def _export_theme(self) -> None:
@@ -1054,7 +1058,8 @@ class SettingsWindow(QWidget):
         try:
             self._theme.export_theme(Path(path))
             self._show_status(f"Exported theme to {Path(path).name}")
-        except Exception as exc:
+        except (OSError, TypeError, ValueError, RecursionError) as exc:
+            log.debug("Could not export the theme", exc_info=True)
             QMessageBox.warning(self, "Export Failed", str(exc))
 
     def _show_status(self, message: str) -> None:

@@ -200,8 +200,8 @@ class ThemeManager(QObject):
             label = parsed.get("name") if isinstance(parsed, dict) else None
             if isinstance(label, str) and label.strip():
                 return label.strip()
-        except Exception:
-            pass
+        except (OSError, ValueError, RecursionError):
+            log.debug("Could not read the theme label", exc_info=True)
         return name.replace("_", " ").title()
 
     def load_theme(self, name: str, emit: bool = True) -> bool:

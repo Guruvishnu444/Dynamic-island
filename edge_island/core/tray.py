@@ -105,5 +105,5 @@ class TrayManager(QObject):
 
         try:
             os.startfile(str(path))
-        except Exception:
+        except (OSError, NotImplementedError):
             log.warning("Could not open configured data folder")

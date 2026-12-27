@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from edge_island.core.config import DEFAULT_CONFIG
 from edge_island.core.island_window import PaginationDotsBar
+from edge_island.core.logger import get_logger
 from edge_island.core.module_base import ModuleContext
 from edge_island.core.module_loader import ModuleLoader
 from edge_island.core.theme import ThemeManager
@@ -25,6 +26,8 @@ from edge_island.modules.media import MediaModule, MediaSnapshot
 from edge_island.modules.media_art import artwork_key
 from edge_island.modules.system_stats import SystemStatsModule
 from edge_island.ui.widgets.icons import make_icon, make_pixmap
+
+log = get_logger("tests.render_fixtures")
 
 _THEME_STYLE = ""
 
@@ -399,6 +402,7 @@ def _all_module_pages(ctx: ModuleContext, shots: Path, classes: dict[str, Any]) 
         try:
             view = module.expanded_view()
         except Exception as exc:
+            log.debug("Module could not render its expanded view", exc_info=True)
             failures.append(f"{module_id}: {exc}")
             continue
         if view is None:

@@ -45,6 +45,7 @@ def system_reduced_motion() -> bool:
         ok = fn(0x1042, 0, ctypes.byref(enabled), 0)
         return bool(ok and not enabled.value)
     except Exception:
+        log.debug("Could not read the Windows animation preference", exc_info=True)
         return False
 
 
@@ -246,6 +247,7 @@ def get_foreground_process_name() -> str:
 
         return psutil.Process(pid.value).name().lower()
     except Exception:
+        log.debug("Could not identify the foreground process", exc_info=True)
         return ""
 
 
@@ -263,7 +265,8 @@ def get_auto_start() -> bool:
             return True
     except FileNotFoundError:
         return False
-    except Exception:
+    except OSError:
+        log.debug("Could not read the sign-in startup entry", exc_info=True)
         return False
 
 
@@ -283,7 +286,7 @@ def set_auto_start(enabled: bool, command: str) -> bool:
                 except FileNotFoundError:
                     pass
         return True
-    except Exception:
+    except OSError:
         log.exception("Failed to update HKCU Run auto-start")
         return False
 
@@ -323,6 +326,7 @@ def set_efficiency_throttling_disabled(disabled: bool) -> bool:
             )
         )
     except Exception:
+        log.debug("Could not change the process power throttling policy", exc_info=True)
         return False
 
 
@@ -335,6 +339,7 @@ def is_toggle_key_on(vk_code: int) -> bool:
     try:
         return bool(user32.GetKeyState(vk_code) & 0x0001)
     except Exception:
+        log.debug("Could not read the lock key state", exc_info=True)
         return False
 
 
@@ -400,6 +405,7 @@ def send_ipc_pop_out(server_name: str = "EdgeIsland_IPC_v1", timeout_ms: int = 4
         sock.disconnectFromServer()
         return True
     except Exception:
+        log.debug("Could not signal the running Edge Island instance", exc_info=True)
         return False
 
 

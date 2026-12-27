@@ -7,7 +7,10 @@ from PySide6.QtGui import QColor, QPainter, QPaintEvent
 
 from edge_island.core.config import DEFAULT_CONFIG
 from edge_island.core.island_layout import IslandState
+from edge_island.core.logger import get_logger
 from edge_island.core.theme import THEME_COLORS, qcolor_from_hex
+
+log = get_logger("island_paint")
 
 
 class IslandPaintMixin:
@@ -69,6 +72,7 @@ class IslandPaintMixin:
                 else qcolor_from_hex(THEME_COLORS["edge_line_light"])
             )
         except Exception:
+            log.debug("Could not sample the screen for edge contrast", exc_info=True)
             self._edge_line_color = qcolor_from_hex(THEME_COLORS["edge_line_light"])
 
     def paintEvent(self, _event: QPaintEvent) -> None:

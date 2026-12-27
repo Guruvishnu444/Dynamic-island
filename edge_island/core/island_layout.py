@@ -20,8 +20,11 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from edge_island.core.animator import refresh_interval_ms
 from edge_island.core.config import DEFAULT_CONFIG
+from edge_island.core.logger import get_logger
 from edge_island.core.theme import THEME_COLORS, qcolor_from_hex
 from edge_island.core.winutil import apply_tool_window_style, restore_covered_edge
+
+log = get_logger("island_layout")
 
 _WM_SETTINGCHANGE = 0x001A
 
@@ -55,7 +58,7 @@ class _DisplayWallpaperFilter(QAbstractNativeEventFilter):
                 if msg.message in (_WM_DISPLAYCHANGE, _WM_SETTINGCHANGE):
                     QTimer.singleShot(150, self._on_change)
             except Exception:
-                pass
+                log.debug("Could not read a native display change message", exc_info=True)
         return False, 0
 
 
