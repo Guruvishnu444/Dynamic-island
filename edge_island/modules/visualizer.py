@@ -206,7 +206,7 @@ class VisualizerModule(IslandModule):
                     stream.stop_stream()
                     stream.close()
                 except Exception:
-                    pass
+                    log.debug("Could not close the audio loopback stream", exc_info=True)
             p.terminate()
 
     def _tick_render(self) -> None:

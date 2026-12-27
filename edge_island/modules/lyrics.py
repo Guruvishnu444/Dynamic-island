@@ -283,7 +283,7 @@ class LyricsModule(IslandModule):
                             self._apply_lyrics_payload(data, source="Cached")
                             return
                 except Exception:
-                    pass
+                    log.debug("Could not read or display cached lyrics", exc_info=True)
 
         if not self.settings().get("network_enabled", False):
             if self._status_lbl:
@@ -335,8 +335,8 @@ class LyricsModule(IslandModule):
                     self._cache_dir / f"{cache_key}.json",
                     json.dumps(data, ensure_ascii=False),
                 )
-            except Exception:
-                pass
+            except (OSError, TypeError, ValueError, RecursionError):
+                log.debug("Could not save the lyrics cache", exc_info=True)
         self._signals.fetched.emit(cache_key, (generation, data))
 
     def _on_fetched(self, cache_key: str, data: Any, generation: int = 0) -> None:

@@ -82,8 +82,8 @@ class NotificationsModule(IslandModule):
         if self._loop and self._stop_event:
             try:
                 self._loop.call_soon_threadsafe(self._stop_event.set)
-            except Exception:
-                pass
+            except RuntimeError:
+                log.debug("Notification event loop already closed", exc_info=True)
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=1.5)
         self._thread = None
@@ -166,7 +166,7 @@ class NotificationsModule(IslandModule):
             for n in existing:
                 self._seen_ids.add(int(n.id))
         except Exception:
-            pass
+            log.debug("Could not read existing notifications", exc_info=True)
 
         loop = asyncio.get_running_loop()
 
@@ -193,6 +193,7 @@ class NotificationsModule(IslandModule):
             try:
                 notif = listener.get_notification(uid)
             except Exception:
+                log.debug("Could not retrieve the changed notification", exc_info=True)
                 return
             if notif is not None:
                 loop.call_soon_threadsafe(self._signals.arrived.emit, _mirror(notif, uid))

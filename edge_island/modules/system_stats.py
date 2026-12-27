@@ -23,12 +23,15 @@ from PySide6.QtWidgets import (
 )
 
 from edge_island.core.activity_manager import Activity
+from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
 from edge_island.core.theme import THEME_COLORS
 from edge_island.core.winutil import system_reduced_motion
 from edge_island.modules.media_art import ease_bar_value
 from edge_island.ui.widgets.icons import make_pixmap
 from edge_island.ui.widgets.gauge import RingGauge
+
+log = get_logger("modules.system_stats")
 
 
 class _TemperatureSignals(QObject):
@@ -542,4 +545,5 @@ class SystemStatsModule(IslandModule):
             _walk(data)
             return "  |  ".join(temps)
         except Exception:
+            log.debug("Local hardware monitor temperature lookup failed", exc_info=True)
             return ""

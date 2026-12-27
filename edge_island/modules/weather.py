@@ -156,8 +156,8 @@ class WeatherModule(IslandModule):
                 if self._cache_file.stat().st_size <= 1_000_000:
                     cached = json.loads(self._cache_file.read_text(encoding="utf-8"))
                     self._data = validate_weather_payload(cached)
-            except Exception:
-                pass
+            except (OSError, ValueError, OverflowError, RecursionError):
+                log.debug("Could not read cached weather", exc_info=True)
         self._configure_timer()
         if self.settings().get("network_enabled", False):
             self.refresh()
@@ -288,8 +288,8 @@ class WeatherModule(IslandModule):
         if data is not None and generation == self._generation and not self._stopped and self._cache_file is not None:
             try:
                 atomic_write_text(self._cache_file, json.dumps(data))
-            except Exception:
-                pass
+            except (OSError, TypeError, ValueError, RecursionError):
+                log.debug("Could not save the weather cache", exc_info=True)
         self._signals.updated.emit((generation, data))
 
     def _on_data_ready(self, data: Any) -> None:

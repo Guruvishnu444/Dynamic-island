@@ -18,8 +18,11 @@ from PySide6.QtWidgets import (
 )
 
 from edge_island.core.activity_manager import Activity
+from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule, ModuleContext
 from edge_island.ui.widgets.gauge import RingGauge
+
+log = get_logger("modules.timer")
 
 
 def _fmt_mmss(total_sec: int) -> str:
@@ -265,7 +268,7 @@ class TimerModule(IslandModule):
         try:
             winsound.MessageBeep(winsound.MB_ICONASTERISK)
         except Exception:
-            pass
+            log.debug("Windows could not play the timer sound", exc_info=True)
 
         if self._mode == "pomodoro":
             if self._pomo_phase == "Work":
