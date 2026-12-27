@@ -477,10 +477,13 @@ def test_page_dots_are_centered_round_and_clickable() -> None:
         assert all(c.width() == c.height() == 24 for c in cells)
         # Even the largest mark must stay well inside its invisible hit area.
         image = bar.grab().toImage()
-        center = cells[3].center().toPoint()
-        assert image.pixelColor(center) == colors[3]
+        # Qt reports widget positions in logical pixels, QImage samples device pixels.
+        scale = image.devicePixelRatio()
+        center = cells[3].center()
+        assert image.pixelColor((center * scale).toPoint()) == colors[3]
         for offset in (QPoint(8, 0), QPoint(0, 8)):
-            assert image.pixelColor(center + offset) == image.pixelColor(1, 1)
+            pixel = ((center + offset) * scale).toPoint()
+            assert image.pixelColor(pixel) == image.pixelColor(1, 1)
         for index, cell in enumerate(cells):
             QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=cell.center().toPoint() + QPoint(9, 0))
             assert clicks[-1] == index
