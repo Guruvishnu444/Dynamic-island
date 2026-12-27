@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from dataclasses import dataclass
 import json
 import subprocess
 import time
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from PySide6.QtGui import QImage

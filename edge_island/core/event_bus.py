@@ -22,7 +22,6 @@ class EventBus(QObject):
         super().__init__(parent)
         self._subscribers: dict[str, list[EventCallback]] = defaultdict(list)
         self._wildcard_subscribers: list[EventCallback] = []
-        # QueuedConnection guarantees slots execute on the GUI thread when emitted from workers.
         self._dispatched.connect(self._deliver, Qt.ConnectionType.AutoConnection)
 
     def emit(self, event: str, data: Any = None) -> None:

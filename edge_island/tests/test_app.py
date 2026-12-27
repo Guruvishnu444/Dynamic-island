@@ -131,7 +131,6 @@ def test_ipc_parser_handles_partial_reads_and_exact_command(tmp_path: Path) -> N
 
 
 def test_prism_upgrade_preserves_an_edited_theme(tmp_path: Path) -> None:
-    import json
     from edge_island.core.app import LEGACY_PRISM
 
     controller = EdgeIslandApp(_qt_app(), app_dir=Path(__file__).resolve().parents[1], data_dir=tmp_path)

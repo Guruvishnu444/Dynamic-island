@@ -32,7 +32,7 @@ from edge_island.core.island_paging import IslandPagingMixin
 from edge_island.core.island_paint import IslandPaintMixin
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import IslandModule
-from edge_island.core.page_widgets import PaginationDotsBar, SlidingPageStack, _SlideOverlay
+from edge_island.core.page_widgets import PaginationDotsBar, SlidingPageStack
 from edge_island.core.scroll_physics import PagePositionController
 from edge_island.core.theme import THEME_COLORS, ThemeManager
 from edge_island.core.winutil import (

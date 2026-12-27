@@ -17,10 +17,10 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLayout, QPushB
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from edge_island.core.config import DEFAULT_CONFIG
-from edge_island.core.island_window import PaginationDotsBar
 from edge_island.core.logger import get_logger
 from edge_island.core.module_base import ModuleContext
 from edge_island.core.module_loader import ModuleLoader
+from edge_island.core.page_widgets import PaginationDotsBar
 from edge_island.core.theme import ThemeManager
 from edge_island.modules.media import MediaModule, MediaSnapshot
 from edge_island.modules.media_art import artwork_key

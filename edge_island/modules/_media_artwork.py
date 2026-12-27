@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import psutil
 from PySide6.QtCore import QFileInfo, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QLabel
-import psutil
 
 from edge_island.core.logger import get_logger
 from edge_island.core.theme import THEME_COLORS, qcolor_from_hex, qt_css_color

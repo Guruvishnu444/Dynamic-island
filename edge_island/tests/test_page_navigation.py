@@ -10,8 +10,9 @@ from PySide6.QtWidgets import QWidget
 from edge_island.core.activity_manager import ActivityManager
 from edge_island.core.config import ConfigManager
 from edge_island.core.event_bus import EventBus
-from edge_island.core.island_window import IslandState, IslandWindow, PaginationDotsBar, _SlideOverlay
+from edge_island.core.island_window import IslandState, IslandWindow
 from edge_island.core.module_base import ModuleContext
+from edge_island.core.page_widgets import PaginationDotsBar, _SlideOverlay
 from edge_island.core.theme import ThemeManager
 from edge_island.modules.calendar import CalendarModule
 from edge_island.modules.timer import TimerModule
