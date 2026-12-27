@@ -87,3 +87,10 @@ def test_config_boolean_strings_do_not_enable_privacy_sensitive_features(tmp_pat
     assert manager.data["edge_line"]["hide_when_idle"] is False
     assert manager.data["module_settings"]["clipboard"]["persist_history"] is False
     assert manager.data["module_settings"]["weather"]["network_enabled"] is False
+
+
+def test_unreadable_theme_label_falls_back_to_filename(tmp_path: Path) -> None:
+    _qt_app()
+    themes = ThemeManager(tmp_path, EventBus())
+    (tmp_path / "work_desk.json").write_bytes(b"\xff")
+    assert themes.theme_label("work_desk") == "Work Desk"

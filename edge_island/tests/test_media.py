@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -75,3 +76,27 @@ def test_playback_leaves_the_edge_clear_and_controls_available(tmp_path: Path) -
     finally:
         media._tick_timer.stop()
         activities.stop()
+
+
+def test_media_helper_rejects_a_malformed_handshake() -> None:
+    _qt_app()
+    media = MediaModule()
+    with patch("edge_island.modules._media_backend.subprocess.Popen") as launch:
+        proc = launch.return_value
+        proc.stdout.readline.return_value = "invalid JSON"
+        proc.stderr.read.return_value = "helper unavailable"
+        assert media._run_powershell_helper() == (False, "helper unavailable")
+        proc.terminate.assert_called_once_with()
+    assert media._ps_proc is None
+
+
+def test_closed_media_pipe_does_not_interrupt_shutdown() -> None:
+    _qt_app()
+    media = MediaModule()
+    proc = Mock()
+    proc.stdin.write.side_effect = BrokenPipeError
+    media._ps_proc = proc
+    media._send_ps_cmd({"cmd": "play_pause"})
+    media.stop()
+    proc.terminate.assert_called_once_with()
+    assert media._ps_proc is None

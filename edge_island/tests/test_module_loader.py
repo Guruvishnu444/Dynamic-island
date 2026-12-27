@@ -48,9 +48,10 @@ def test_module_loader_imports_on_demand_and_rolls_back_failed_start(tmp_path: P
     sys.modules.pop(import_name, None)
 
 
-def test_module_discovery_includes_bundled_pages_and_skips_artwork_helper() -> None:
+def test_module_discovery_includes_bundled_pages_and_skips_media_helpers() -> None:
     loader = ModuleLoader(Path(__file__).resolve().parents[1] / "modules")
     loader.discover()
     assert set(DEFAULT_CONFIG["modules"]["order"]) <= loader.available_ids
-    assert "media_art" not in loader.available_ids
+    helpers = {"media_art", "_media_artwork", "_media_backend", "_media_powershell", "_media_widgets"}
+    assert loader.available_ids.isdisjoint(helpers)
     assert not loader.discovered
