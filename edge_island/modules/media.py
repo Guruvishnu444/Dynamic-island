@@ -193,22 +193,25 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             self.ctx.event_bus.unsubscribe("theme_reloaded", self._on_theme_reloaded)
             self.ctx.activity_manager.clear_source(self.id)
 
-        if self._ps_proc is not None:
+        proc = self._ps_proc
+        if proc is not None:
             try:
-                if self._ps_proc.stdin:
-                    self._ps_proc.stdin.write('{"cmd":"quit"}\n')
-                    self._ps_proc.stdin.flush()
+                if proc.stdin:
+                    proc.stdin.write('{"cmd":"quit"}\n')
+                    proc.stdin.flush()
             except (OSError, ValueError):
                 log.debug("The media helper input pipe closed before shutdown", exc_info=True)
             try:
-                self._ps_proc.terminate()
+                proc.terminate()
             except OSError:
                 log.debug("Could not terminate the media helper", exc_info=True)
             self._ps_proc = None
 
-        if self._loop and self._stop_event:
+        # The worker clears its loop reference as it exits.
+        loop = self._loop
+        if loop and self._stop_event:
             try:
-                self._loop.call_soon_threadsafe(self._stop_event.set)
+                loop.call_soon_threadsafe(self._stop_event.set)
             except RuntimeError:
                 log.debug("Media session loop already closed", exc_info=True)
         if self._thread and self._thread.is_alive():

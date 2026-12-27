@@ -79,9 +79,11 @@ class NotificationsModule(IslandModule):
     def stop(self) -> None:
         if self.ctx:
             self.ctx.activity_manager.clear_source(self.id)
-        if self._loop and self._stop_event:
+        # The worker clears its loop reference as it exits.
+        loop = self._loop
+        if loop and self._stop_event:
             try:
-                self._loop.call_soon_threadsafe(self._stop_event.set)
+                loop.call_soon_threadsafe(self._stop_event.set)
             except RuntimeError:
                 log.debug("Notification event loop already closed", exc_info=True)
         if self._thread and self._thread.is_alive():

@@ -543,11 +543,12 @@ class MediaBackendMixin:
             return None
 
     def _send_ps_cmd(self, payload: dict[str, Any]) -> None:
-        if self._ps_proc is not None and self._ps_proc.stdin:
+        proc = self._ps_proc
+        if proc is not None and proc.stdin:
             try:
-                self._ps_proc.stdin.write(json.dumps(payload) + "\n")
-                self._ps_proc.stdin.flush()
-            except (OSError, TypeError, ValueError, RecursionError, AttributeError):
+                proc.stdin.write(json.dumps(payload) + "\n")
+                proc.stdin.flush()
+            except (OSError, TypeError, ValueError, RecursionError):
                 log.debug("Could not send a media playback command", exc_info=True)
 
     def _dispatch_control(self, action: str, arg: Any = None) -> None:
