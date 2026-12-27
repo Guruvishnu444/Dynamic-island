@@ -2,7 +2,7 @@
 
 Edge Island puts seven tools in a small panel at the edge of your Windows desktop. Hover over the line at the top of the screen to open it. Move away to close it.
 
-> Screenshot placeholder ? the expanded panel on a Windows desktop.
+> Screenshot placeholder — the expanded panel on a Windows desktop.
 
 ## Install
 
@@ -58,7 +58,7 @@ The portable app is in `edge_island\dist\EdgeIsland`. See [Windows releases](REL
 | State | CPU | Private RAM | Working set (RSS) | Date |
 | --- | ---: | ---: | ---: | --- |
 | Source startup without a media session | 0.006% | 44.1 MB | 85.9 MB | Measured 2026-12-05 |
-| Expanded panel | 0.80% | 51.5 MB | 108.5 MB | Measurement date unknown, [first documented 2026-12-05](https://github.com/Guruvishnu444/Dynamic-island/commit/251bb43) |
+| Expanded panel | 0.80% | 51.5 MB | 108.5 MB | Measurement date unknown, [first documented 2026-12-05](https://github.com/Guruvishnu444/Dynamic-island/blob/251bb43/edge_island/README.md#benchmarks-windows-11-python-312-125-dpi) |
 
 The startup sample covered 60 seconds. CPU time was divided by elapsed time and logical processor count. Memory values are averages.
 
