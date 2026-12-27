@@ -74,14 +74,12 @@ class ActivityManager(QObject):
         self._recompute_current(force_emit=True)
 
     def remove(self, activity_id: str) -> None:
-        """Remove an activity by ID if present."""
         if activity_id in self._activities:
             self._activities.pop(activity_id, None)
             self._reschedule_timer()
             self._recompute_current(force_emit=True)
 
     def clear_source(self, source: str) -> None:
-        """Remove all activities belonging to a given module source."""
         removed = [k for k, v in self._activities.items() if v.source == source]
         if not removed:
             return

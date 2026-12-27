@@ -28,7 +28,7 @@ _PAGE_ICONS = {
 
 class IslandPagingMixin:
     def rebuild_pages(self) -> None:
-        """Register lazy page hosts for modules; instantiate expanded_view() only on demand."""
+        """Delay widget creation until a page is first shown."""
         self._page_motion_timer.stop()
         self._page_stack.finish_motion(max(0, self._page_stack.currentIndex()))
         current_mod_id = None
@@ -127,7 +127,6 @@ class IslandPagingMixin:
         self._bus.emit("island_interacted", "page_step")
 
     def show_module_page(self, module_id: str) -> None:
-        """Switch expanded view to a specific module ID and expand."""
         self._cancel_page_motion()
         for i, m in enumerate(self._page_modules):
             if m.id == module_id:
@@ -204,7 +203,7 @@ class IslandPagingMixin:
                 return True
             return False
 
-        # Trackpad deltas stay continuous; mouse wheel detents are queued as page steps.
+        # Touchpads report continuous motion. Each wheel detent requests one page.
         is_touch_update = has_pixels or phase_name in ("update", "end")
         if is_touch_update and phase_name != "end":
             if not self._is_header_or_dots_widget(target_widget):

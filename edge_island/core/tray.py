@@ -17,7 +17,6 @@ log = get_logger("tray")
 
 
 def _create_tray_icon() -> QIcon:
-    """Render a crisp 32x32 Dynamic Island pill icon procedurally."""
     pix = QPixmap(32, 32)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
@@ -35,7 +34,6 @@ def _create_tray_icon() -> QIcon:
 
 
 class TrayManager(QObject):
-    """Manages QSystemTrayIcon and its context menu."""
 
     def __init__(
         self,

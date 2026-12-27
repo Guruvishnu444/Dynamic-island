@@ -103,14 +103,13 @@ class SingleInstanceLock:
         return True
 
     def release(self) -> None:
-        """Close the mutex handle."""
         if self._handle:
             kernel32.CloseHandle(self._handle)
             self._handle = None
 
 
 def apply_tool_window_style(hwnd: int, no_activate: bool = False) -> None:
-    """Hide window from taskbar and Alt-Tab using WS_EX_TOOLWINDOW."""
+    """Keep the overlay out of Alt+Tab and avoid taking focus on hover."""
     if not hwnd:
         return
     try:
@@ -156,6 +155,7 @@ def restore_covered_edge(hwnd: int) -> bool:
     hit = user32.WindowFromPoint(center)
     if not hit or hit == hwnd:
         return False
+    # WindowFromPoint can return a child of the foreground window.
     user32.GetAncestor.restype = wintypes.HWND
     if user32.GetAncestor(wintypes.HWND(hit), 2) != foreground:  # GA_ROOT
         return False
@@ -256,7 +256,6 @@ _RUN_VALUE = "EdgeIsland"
 
 
 def get_auto_start() -> bool:
-    """Return True if EdgeIsland is registered in HKCU Run."""
     import winreg
 
     try:
@@ -271,7 +270,6 @@ def get_auto_start() -> bool:
 
 
 def set_auto_start(enabled: bool, command: str) -> bool:
-    """Enable or disable EdgeIsland startup via HKCU Run registry key."""
     import winreg
 
     try:

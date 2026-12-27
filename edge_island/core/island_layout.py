@@ -27,7 +27,6 @@ from edge_island.core.winutil import apply_tool_window_style, restore_covered_ed
 log = get_logger("island_layout")
 
 _WM_SETTINGCHANGE = 0x001A
-
 _WM_DISPLAYCHANGE = 0x007E
 
 
@@ -56,6 +55,7 @@ class _DisplayWallpaperFilter(QAbstractNativeEventFilter):
 
                 msg = MSG.from_address(int(message))
                 if msg.message in (_WM_DISPLAYCHANGE, _WM_SETTINGCHANGE):
+                    # Let Windows finish changing the display before sampling the edge.
                     QTimer.singleShot(150, self._on_change)
             except Exception:
                 log.debug("Could not read a native display change message", exc_info=True)

@@ -302,7 +302,6 @@ class EdgeIslandApp(QObject):
         log.info("Popped open island via second-instance IPC")
 
     def open_settings(self) -> None:
-        """Open the Settings window."""
         try:
             from edge_island.ui.settings_window import SettingsWindow
         except Exception:

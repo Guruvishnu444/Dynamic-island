@@ -1,4 +1,4 @@
-"""Lazy discovery and isolated lifecycle management for modules/ plugins."""
+"""Discover, start and stop built-in modules and plugins."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ log = get_logger("module_loader")
 
 
 class ModuleLoader:
-    """Index module files without importing disabled modules; load on demand."""
 
     def __init__(self, modules_dir: Path) -> None:
         self.modules_dir = modules_dir

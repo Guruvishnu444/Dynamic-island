@@ -26,7 +26,7 @@ class EventBus(QObject):
         self._dispatched.connect(self._deliver, Qt.ConnectionType.AutoConnection)
 
     def emit(self, event: str, data: Any = None) -> None:
-        """Emit an event from any thread; listeners run on the bus's Qt thread."""
+        """Listeners run on the Qt thread even when a worker emits the event."""
         self._dispatched.emit(event, data)
 
     def subscribe(self, event: str, callback: EventCallback) -> None:
@@ -40,7 +40,6 @@ class EventBus(QObject):
             lst.append(callback)
 
     def unsubscribe(self, event: str, callback: EventCallback) -> None:
-        """Unsubscribe a callback from a named event or '*'."""
         if event == "*":
             if callback in self._wildcard_subscribers:
                 self._wildcard_subscribers.remove(callback)

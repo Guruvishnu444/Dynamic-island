@@ -30,7 +30,6 @@ class IslandPaintMixin:
                 self._edge_line_color = parsed
                 return
 
-        # "auto": sample pixels immediately beside the edge line
         screen = self._target_screen()
         if screen is None:
             self._edge_line_color = qcolor_from_hex(THEME_COLORS["edge_line_light"])

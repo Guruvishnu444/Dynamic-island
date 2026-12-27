@@ -1,4 +1,4 @@
-"""Frameless, translucent, animated Dynamic Island shell window."""
+"""Window lifecycle and state transitions for Edge Island."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ log = get_logger("island_window")
 
 
 class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, IslandLayoutMixin, QWidget):
-    """Top-level frameless translucent pill/notch window with smooth morphing."""
+    """Coordinate the edge trigger, active task and expanded module pages."""
 
     _EDGE_GAP = 8
 
@@ -175,7 +175,7 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
         self._snap_tucked_hidden()
 
     def _build_inner_ui(self) -> None:
-        # Size content independently so the edge hit window can shrink to 14 px.
+        # Keep the page layout independent of the smaller edge hit area.
         self._container = QWidget(self)
         self._container.setObjectName("IslandContainer")
         self._container.setMouseTracking(True)
@@ -184,7 +184,6 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
         self._body_layout.setContentsMargins(12, 6, 12, 6)
         self._body_layout.setSpacing(4)
 
-        # Idle view
         self._idle_widget = QWidget(self._container)
         self._idle_layout = QHBoxLayout(self._idle_widget)
         self._idle_layout.setContentsMargins(8, 0, 8, 0)
@@ -201,7 +200,6 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
         self._idle_layout.addWidget(self._idle_dot, 0, Qt.AlignmentFlag.AlignVCenter)
         self._idle_layout.addWidget(self._idle_label, 1)
 
-        # Compact view host
         self._compact_widget = QWidget(self._container)
         self._compact_layout = QHBoxLayout(self._compact_widget)
         self._compact_layout.setContentsMargins(6, 0, 6, 0)
@@ -212,13 +210,11 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
         self._compact_layout.addWidget(self._compact_fallback, 1)
         self._compact_active_child: Optional[QWidget] = None
 
-        # Expanded view host
         self._expanded_widget = QWidget(self._container)
         self._expanded_layout = exp_lay = QVBoxLayout(self._expanded_widget)
         exp_lay.setContentsMargins(2, 0, 2, 0)
         exp_lay.setSpacing(4)
 
-        # Expanded header: title and settings
         self._expanded_header_widget = QWidget(self._expanded_widget)
         self._expanded_header = QHBoxLayout(self._expanded_header_widget)
         self._expanded_header.setContentsMargins(2, 0, 2, 0)
@@ -254,7 +250,6 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
         self._dots_bar.page_clicked.connect(self._on_dot_clicked)
         exp_lay.addWidget(self._dots_bar)
 
-        # Default empty page when no module provides expanded_view yet
         self._empty_page = QWidget(self._page_stack)
         empty_lay = QVBoxLayout(self._empty_page)
         empty_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -304,7 +299,6 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
             animation.stop()
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
-        """Release application filters, signal hooks, and window-owned timers."""
         self._suspend_hidden_rendering()
         if self._last_page_save_timer.isActive():
             self._last_page_save_timer.stop()
@@ -352,7 +346,6 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
             self._refresh_idle_summary()
 
     def set_modules(self, modules: list[IslandModule]) -> None:
-        """Register ordered modules and rebuild expanded page stack."""
         if self._modules == modules and self._page_hosts:
             return
         self._modules = modules
@@ -648,7 +641,6 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
         # A timer tick can reuse the mounted view.
         if activity and self._compact_active_child is not None and activity.compact_widget is self._compact_active_child:
             return
-        # Clear old compact child
         if self._compact_active_child is not None:
             self._compact_layout.removeWidget(self._compact_active_child)
             self._compact_active_child.hide()
@@ -708,7 +700,6 @@ class IslandWindow(IslandInputMixin, IslandPagingMixin, IslandPaintMixin, Island
         self._idle_label.setText("Edge Island")
 
     def set_idle_text(self, text: str) -> None:
-        """Update the idle pill label for modules and plugins."""
         if not self._safe_mode_notice:
             self._idle_label.setText(text)
 

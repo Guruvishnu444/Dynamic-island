@@ -136,7 +136,7 @@ class PaginationDotsBar(QWidget):
 
 
 class _SlideOverlay(QWidget):
-    """Lightweight temporary painter overlay for crisp vertical page slides."""
+    """Paint the two page snapshots while the live widgets are hidden."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)

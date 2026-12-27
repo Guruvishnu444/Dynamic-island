@@ -205,7 +205,6 @@ class ThemeManager(QObject):
         return name.replace("_", " ").title()
 
     def load_theme(self, name: str, emit: bool = True) -> bool:
-        """Load a named theme from themes/<name>.json."""
         candidate = str(name or "default")
         if candidate in _REMOVED_THEME_IDS:
             candidate = "default"
@@ -269,7 +268,6 @@ class ThemeManager(QObject):
         return {**self.data, "accent": first}
 
     def export_theme(self, dest: Path) -> None:
-        """Export current theme JSON to a user-specified file."""
         atomic_write_text(dest, json.dumps(self.data, indent=2) + "\n")
 
     @staticmethod
@@ -324,7 +322,6 @@ class ThemeManager(QObject):
         return theme_id
 
     def build_widget_stylesheet(self, page_id: str = "") -> str:
-        """Generate base Qt stylesheet for expanded module widgets."""
         data = self.page_data(page_id)
         d = {
             **data,
@@ -617,7 +614,6 @@ class ThemeManager(QObject):
         """
 
     def build_settings_stylesheet(self) -> str:
-        """Generate cohesive Windows 11-inspired stylesheet for the Settings window."""
         d = {
             **self.data,
             **{key: qt_css_color(str(self.data[key])) for key in _THEME_COLOR_KEYS},

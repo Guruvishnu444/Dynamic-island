@@ -436,7 +436,6 @@ class ConfigManager(QObject):
             return False
 
     def get(self, *keys: str, default: Any = None) -> Any:
-        """Safely retrieve a nested config value."""
         cur: Any = self.data
         for key in keys:
             if not isinstance(cur, dict) or key not in cur:
@@ -445,7 +444,6 @@ class ConfigManager(QObject):
         return cur
 
     def set_value(self, value: Any, *keys: str, save: bool = True, emit: bool = True) -> None:
-        """Set a nested config value and optionally persist & notify."""
         if not keys:
             return
         cur = self.data

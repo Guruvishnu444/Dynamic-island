@@ -185,7 +185,7 @@ class IslandAnimator(QObject):
         dt = min(0.05, max(0.001, now - self._last_mono)) * self._speed
         self._last_mono = now
 
-        # Sub-step spring integration for unconditional stability across refresh rates
+        # Small steps keep the spring stable when a frame takes longer than usual.
         substeps = max(1, int(dt / 0.004) + 1)
         h = dt / substeps
         k, c = self._active_spring
