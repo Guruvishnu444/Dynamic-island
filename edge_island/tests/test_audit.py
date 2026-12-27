@@ -1,16 +1,14 @@
-"""Regression coverage for lifecycle, privacy, IPC, and persistence audit fixes."""
-
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
+import sys
 import uuid
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QCursor, QPixmap
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
 from edge_island.core.activity_manager import ActivityManager
 from edge_island.core.app import EdgeIslandApp
@@ -28,21 +26,9 @@ from edge_island.modules.media import MediaModule, MediaSnapshot
 from edge_island.modules.sticky_notes import StickyNotesModule
 from edge_island.modules.timer import TimerModule
 from edge_island.modules.weather import validate_weather_payload
+from edge_island.tests.qt_helpers import _ConfigStub, _qt_app
 from edge_island.ui.settings_window import SettingsWindow
 from edge_island.ui.widgets.scroll import RowLabel
-
-
-def _qt_app() -> QApplication:
-    return QApplication.instance() or QApplication([])
-
-
-class _ConfigStub:
-    def __init__(self, values: dict[tuple[str, ...], object] | None = None) -> None:
-        self.values = values or {}
-        self.data: dict = {}
-
-    def get(self, *keys: str, default=None):
-        return self.values.get(tuple(keys), default)
 
 
 class _WindowStub:
@@ -71,7 +57,7 @@ def test_controller_timers_belong_to_an_initialized_qt_app(tmp_path: Path) -> No
         )
     )
     controller._cleanup()
-    controller._cleanup()  # aboutToQuit and explicit shutdown may both call this.
+    controller._cleanup()
 
 
 def test_privacy_indicators_refresh_after_disable_and_pause(tmp_path: Path, monkeypatch) -> None:
