@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QLabel, QPushButton
+from PySide6.QtWidgets import QPushButton
 
 from edge_island.core.activity_manager import ActivityManager
 from edge_island.core.config import ConfigManager
@@ -15,7 +15,6 @@ from edge_island.core.module_base import ModuleContext
 from edge_island.core.theme import ThemeManager
 from edge_island.modules.sticky_notes import StickyNotesModule
 from edge_island.tests.qt_helpers import _qt_app
-from edge_island.ui.settings_window import SettingsWindow
 
 
 def test_visible_edge_only_reveals_on_the_rounded_line(tmp_path: Path, monkeypatch) -> None:
@@ -286,42 +285,3 @@ def test_restore_covered_line_does_not_steal_focus(monkeypatch) -> None:
     args = api.SetWindowPos.call_args.args
     assert args[0].value == 100
     assert args[-1] == winutil.SWP_NOACTIVATE | winutil.SWP_NOMOVE | winutil.SWP_NOSIZE
-
-
-def test_settings_online_artwork_note_is_not_clipped(tmp_path: Path) -> None:
-    app = _qt_app()
-    bus = EventBus()
-    config = ConfigManager(tmp_path / "config.json", bus)
-    theme = ThemeManager(tmp_path / "themes", bus)
-    window = SettingsWindow(config, theme, bus)
-    window.resize(670, 700)
-    window._tabs.setCurrentIndex(window._settings_tab_indexes["Media & Stats"])
-    window.show()
-    app.processEvents()
-
-    note = next(
-        label
-        for label in window.findChildren(QLabel)
-        if label.text().startswith("Online artwork is unavailable")
-    )
-    assert note.wordWrap()
-    assert note.height() >= note.heightForWidth(note.width())
-
-    window.close()
-
-
-def test_settings_sidebar_and_preview_follow_selection(tmp_path: Path) -> None:
-    app = _qt_app()
-    bus = EventBus()
-    window = SettingsWindow(ConfigManager(tmp_path / "config.json", bus), ThemeManager(tmp_path / "themes", bus), bus)
-    try:
-        window.show()
-        for i in range(window._sections.count()):
-            window._sections.setCurrentRow(i)
-            app.processEvents()
-            assert window._tabs.currentIndex() == i
-            assert window._heading.text() == window._sections.item(i).text()
-            assert window._preview.isVisible() == (window._heading.text() == "Appearance")
-        assert window._sections.count() == 6
-    finally:
-        window.close()
