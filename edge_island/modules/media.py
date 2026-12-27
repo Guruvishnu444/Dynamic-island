@@ -199,19 +199,19 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
                 if self._ps_proc.stdin:
                     self._ps_proc.stdin.write('{"cmd":"quit"}\n')
                     self._ps_proc.stdin.flush()
-            except Exception:
-                pass
+            except (OSError, ValueError):
+                log.debug("The media helper input pipe closed before shutdown", exc_info=True)
             try:
                 self._ps_proc.terminate()
-            except Exception:
-                pass
+            except OSError:
+                log.debug("Could not terminate the media helper", exc_info=True)
             self._ps_proc = None
 
         if self._loop and self._stop_event:
             try:
                 self._loop.call_soon_threadsafe(self._stop_event.set)
-            except Exception:
-                pass
+            except RuntimeError:
+                log.debug("Media session loop already closed", exc_info=True)
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=1.5)
         self._thread = None

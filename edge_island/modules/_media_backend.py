@@ -127,6 +127,7 @@ class MediaBackendMixin:
         try:
             return loop.run_until_complete(self._async_main(pkg))
         except Exception as exc:
+            log.debug("Windows media session loop failed", exc_info=True)
             return False, str(exc)
         finally:
             loop.close()
@@ -140,6 +141,7 @@ class MediaBackendMixin:
             SM = ctrl_mod.GlobalSystemMediaTransportControlsSessionManager
             self._manager = await SM.request_async()
         except Exception as exc:
+            log.debug("Windows media session manager unavailable", exc_info=True)
             return False, str(exc)
 
         self._winrt_pkg = pkg
@@ -182,7 +184,7 @@ class MediaBackendMixin:
                 else:
                     self._manager.remove_current_session_changed(tok)
             except Exception:
-                pass
+                log.debug("Could not detach a media session manager handler", exc_info=True)
         self._mgr_tokens.clear()
         return True, ""
 
@@ -210,21 +212,23 @@ class MediaBackendMixin:
                 bufsize=1,
                 creationflags=flags,
             )
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
+            log.debug("Could not start the PowerShell media helper", exc_info=True)
             return False, str(exc)
 
         self._ps_proc = proc
         first_line = proc.stdout.readline() if proc.stdout else ""
         try:
             hello = json.loads(first_line) if first_line.strip() else {}
-        except Exception:
+        except (ValueError, RecursionError):
+            log.debug("Invalid media helper handshake", exc_info=True)
             hello = {}
         if not hello.get("ok"):
             reason = str(hello.get("reason") or (proc.stderr.read() if proc.stderr else "") or "helper exited").strip()
             try:
                 proc.terminate()
-            except Exception:
-                pass
+            except OSError:
+                log.debug("Could not terminate the failed media helper", exc_info=True)
             self._ps_proc = None
             return False, reason[:140]
 
@@ -244,7 +248,8 @@ class MediaBackendMixin:
                 continue
             try:
                 msg = json.loads(line)
-            except Exception:
+            except (ValueError, RecursionError):
+                log.debug("Ignoring a malformed media helper message", exc_info=True)
                 continue
             event = msg.get("event")
             if event == "snap":
@@ -348,7 +353,7 @@ class MediaBackendMixin:
                 elif kind == "timeline":
                     session.remove_timeline_properties_changed(tok)
             except Exception:
-                pass
+                log.debug("Could not detach a media session handler", exc_info=True)
 
     async def _refresh_sessions(self) -> None:
         if self._manager is None:
@@ -396,6 +401,7 @@ class MediaBackendMixin:
         try:
             props = await session.try_get_media_properties_async()
         except Exception:
+            log.debug("Could not read track properties", exc_info=True)
             props = None
 
         status_name = info.playback_status.name if info and info.playback_status else "CLOSED"
@@ -469,6 +475,7 @@ class MediaBackendMixin:
                 try:
                     props = await session.try_get_media_properties_async()
                 except Exception:
+                    log.debug("Could not refresh track properties for artwork", exc_info=True)
                     props = None
                 title = (props.title or "").strip() if props else ""
                 artist = (props.artist or "").strip() if props else ""
@@ -542,8 +549,8 @@ class MediaBackendMixin:
             try:
                 self._ps_proc.stdin.write(json.dumps(payload) + "\n")
                 self._ps_proc.stdin.flush()
-            except Exception:
-                pass
+            except (OSError, TypeError, ValueError, RecursionError, AttributeError):
+                log.debug("Could not send a media playback command", exc_info=True)
 
     def _dispatch_control(self, action: str, arg: Any = None) -> None:
         if self._ps_proc is not None and self._smtc_available:
