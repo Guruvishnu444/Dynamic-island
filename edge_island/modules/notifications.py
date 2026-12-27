@@ -160,7 +160,7 @@ class NotificationsModule(IslandModule):
 
         self._signals.status_changed.emit("Listening for Windows toast notifications")
 
-        # Seed existing IDs without spamming HUD for old notifications
+        # Avoid replaying earlier notifications when the listener starts.
         try:
             existing = await listener.get_notifications_async(NotificationKinds.TOAST)
             for n in existing:
@@ -202,8 +202,8 @@ class NotificationsModule(IslandModule):
         try:
             token = listener.add_notification_changed(_on_changed)
         except OSError as exc:
-            # Unpackaged Win32 apps often receive ERROR_NOT_FOUND (-2147023728) on push event registration;
-            # fall back to lightweight async toast polling.
+            # Unpackaged apps can get ERROR_NOT_FOUND registering the WinRT
+            # callback. Poll for new notification IDs in that case.
             log.info("Notification push event unavailable (%s); using 3s async toast fallback", exc)
             self._signals.status_changed.emit("Listening (3s toast sync fallback for unpackaged app)")
             while not self._stop_event.is_set():
@@ -215,7 +215,6 @@ class NotificationsModule(IslandModule):
                         current_ids.add(uid)
                         if uid not in self._seen_ids:
                             self._signals.arrived.emit(_mirror(notif, uid))
-                    # Prune removed
                     for existing_item in list(self._items):
                         if existing_item.uid not in current_ids:
                             self._signals.removed.emit(existing_item.uid)

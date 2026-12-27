@@ -92,7 +92,6 @@ class PreferenceSwitch(QCheckBox):
 
 
 class SettingsWindow(QWidget):
-    """Comprehensive live-preview settings window writing directly to config.json & themes."""
 
     def __init__(
         self,
@@ -180,7 +179,6 @@ class SettingsWindow(QWidget):
         self._tabs.currentChanged.connect(self._sync_section)
         root.addWidget(self._tabs, 1)
 
-        # Footer action bar
         footer_bar = QFrame(self)
         footer_bar.setObjectName("FooterBar")
         footer = QHBoxLayout(footer_bar)
@@ -243,7 +241,6 @@ class SettingsWindow(QWidget):
         layout.setContentsMargins(2, 4, 6, 8)
         layout.setSpacing(12)
 
-        # Placement group
         place_box = QGroupBox("Position", w)
         place_form = self._configured_form(place_box)
 
@@ -263,7 +260,6 @@ class SettingsWindow(QWidget):
         place_form.addRow("Dock Side:", self._dock_box)
         layout.addWidget(place_box)
 
-        # Interaction & Scroll group
         beh_box = QGroupBox("Interaction", w)
         beh_form = self._configured_form(beh_box)
 
@@ -284,7 +280,6 @@ class SettingsWindow(QWidget):
         beh_form.addRow("", self._mascot_chk)
         layout.addWidget(beh_box)
 
-        # Indicators group
         ind_box = QGroupBox("Live Indicators", w)
         ind_form = self._configured_form(ind_box)
 
@@ -301,7 +296,6 @@ class SettingsWindow(QWidget):
         ind_form.addRow("", self._lock_keys_chk)
         layout.addWidget(ind_box)
 
-        # Fullscreen & startup group
         sys_box = QGroupBox("Fullscreen && Startup", w)
         sys_form = self._configured_form(sys_box)
 
@@ -338,7 +332,6 @@ class SettingsWindow(QWidget):
         self._preview = PillPreviewWidget(self._theme.data, w)
         layout.addWidget(self._preview)
 
-        # Theme & Colors group
         theme_box = QGroupBox("Theme && Palette", w)
         theme_form = self._configured_form(theme_box)
 
@@ -408,7 +401,6 @@ class SettingsWindow(QWidget):
         theme_form.addRow("Colors:", palette_grid)
         layout.addWidget(theme_box)
 
-        # Edge Line group
         el_box = QGroupBox("Edge line", w)
         el_form = self._configured_form(el_box)
 
@@ -428,7 +420,6 @@ class SettingsWindow(QWidget):
         el_form.addRow("", self._el_hide_idle)
         layout.addWidget(el_box)
 
-        # Sizes, Scale & Shape group
         size_box = QGroupBox("Shape, Scale && Dimensions", w)
         size_form = self._configured_form(size_box)
 
@@ -461,7 +452,6 @@ class SettingsWindow(QWidget):
         size_form.addRow("Corner Radius:", self._radius_spin)
         layout.addWidget(size_box)
 
-        # Spring Motion group
         anim_box = QGroupBox("Spring Motion", w)
         anim_form = self._configured_form(anim_box)
 
@@ -602,7 +592,6 @@ class SettingsWindow(QWidget):
         mod_lay.addLayout(order_row)
         layout.addWidget(mod_box)
 
-        # Notes & Clipboard settings
         notes_box = QGroupBox("Sticky Notes && Clipboard", w)
         nf = self._configured_form(notes_box)
 
@@ -618,7 +607,6 @@ class SettingsWindow(QWidget):
         nf.addRow("", self._cb_persist_chk)
         layout.addWidget(notes_box)
 
-        # Opt-In Online Services
         opt_box = QGroupBox("Lyrics && Weather Services", w)
         opt_form = self._configured_form(opt_box)
 
@@ -688,7 +676,6 @@ class SettingsWindow(QWidget):
         form.addRow("", hint)
         layout.addWidget(hk_box)
 
-        # About & Backend Status
         about_box = QGroupBox("Diagnostics and storage", w)
         ab_form = self._configured_form(about_box)
         self._media_backend_lbl = QLabel("Unknown")

@@ -35,7 +35,6 @@ class MascotBuddyWidget(QWidget):
         self._eye_override: Optional[QColor] = None
         self._island_state = "idle"
 
-        # Current and target animated state
         self._gaze_x = 0.25
         self._gaze_y = -0.18
         self._target_gaze_x = 0.25
@@ -105,7 +104,6 @@ class MascotBuddyWidget(QWidget):
                 setattr(self, attr, tgt)
                 changed = True
 
-        # Subtle spring bounce when excited/expanded
         if abs(self._bounce) > 0.005 or abs(self._bounce_vel) > 0.005:
             self._bounce_vel += -0.28 * self._bounce
             self._bounce_vel *= 0.72
@@ -132,12 +130,10 @@ class MascotBuddyWidget(QWidget):
         r = d / 2.0
         face_rect = QRectF(cx - r, cy - r, d, d)
 
-        # Flat dark sphere body (no rim stroke or glow)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(self._face_color)
         p.drawEllipse(face_rect)
 
-        # Bright expressive eyes positioned with subtle 2.5D spherical offset
         eye_color = self._eye_override or self._eye_color
 
         eye_center_x = cx + self._gaze_x * (r * 0.36)
@@ -161,7 +157,6 @@ class MascotBuddyWidget(QWidget):
             ey = -eye_h / 2.0
 
             if self._happy > 0.25 and self._blink < 0.4:
-                # Playful curved bright arch eye when delighted/expanded
                 arch_w = ew * 1.45
                 arch_h = eye_h * 0.72
                 path = QPainterPath()
@@ -172,7 +167,6 @@ class MascotBuddyWidget(QWidget):
                 p.setPen(QPen(eye_color, max(1.8, ew * 0.85), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 p.drawPath(path)
             else:
-                # Crisp bright rounded capsule eyes
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(eye_color)
                 p.drawRoundedRect(
@@ -355,7 +349,6 @@ class MascotModule(IslandModule):
             if random.random() < 0.65:
                 self._trigger_blink()
             else:
-                # Subtle curious glance
                 gx = random.uniform(-0.55, 0.55)
                 gy = random.uniform(-0.35, 0.20)
                 self._buddy.set_target_gaze(gx, gy)

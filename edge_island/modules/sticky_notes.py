@@ -90,7 +90,7 @@ class StickyNote:
 
 
 class FloatingStickyWindow(QWidget):
-    """Detached lightweight desktop sticky note synced cleanly with StickyNotesModule."""
+    """A detached editor for a note that still belongs to the module."""
 
     changed = Signal(str)
     closed_floating = Signal(str)
@@ -267,7 +267,7 @@ class StickyNotesModule(IslandModule):
         self._save_timer.setInterval(400)
         self._save_timer.timeout.connect(self._flush_save)
 
-        # Single timer computing delay to earliest upcoming reminder (zero polling)
+        # Only the next reminder needs a timer.
         self._reminder_timer = QTimer()
         self._reminder_timer.setSingleShot(True)
         self._reminder_timer.timeout.connect(self._on_reminder_due)
@@ -421,7 +421,6 @@ class StickyNotesModule(IslandModule):
         open_editor: bool = True,
     ) -> StickyNote:
         if len(self._notes) >= MAX_NOTES:
-            # Prune oldest non-pinned non-floating note if full
             candidates = [n for n in self._notes if not n.pinned and not n.floating]
             if candidates:
                 victim = min(candidates, key=lambda n: n.updated_at)
@@ -468,12 +467,10 @@ class StickyNotesModule(IslandModule):
         self._stack = QStackedWidget(w)
         root.addWidget(self._stack, 1)
 
-        # Ctrl+Shift+V paste-as-note inside expanded window
         paste_sc = QShortcut(QKeySequence("Ctrl+Shift+V"), w)
         paste_sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         paste_sc.activated.connect(self.paste_clipboard_as_note)
 
-        # Page 0: Notes List
         self._list_page = QWidget(self._stack)
         l_lay = QVBoxLayout(self._list_page)
         l_lay.setContentsMargins(0, 0, 0, 0)
@@ -510,7 +507,6 @@ class StickyNotesModule(IslandModule):
         self._notes_list.itemClicked.connect(self._on_list_item_clicked)
         l_lay.addWidget(self._notes_list, 1)
 
-        # Page 1: Note Editor
         self._editor_page = QWidget(self._stack)
         e_lay = QVBoxLayout(self._editor_page)
         e_lay.setContentsMargins(0, 0, 0, 0)

@@ -1,4 +1,4 @@
-"""Event-driven Windows SMTC media controller, album art tinting, and multi-session switcher."""
+"""Now Playing page and lifecycle of the Windows media worker."""
 
 from __future__ import annotations
 
@@ -128,7 +128,6 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
         self._tick_timer.setInterval(33)
         self._tick_timer.timeout.connect(self._on_progress_tick)
 
-        # Expanded UI
         self._expanded: Optional[QWidget] = None
         self._e_session_box: Optional[QComboBox] = None
         self._e_art: Optional[QLabel] = None
@@ -226,7 +225,6 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             root.setContentsMargins(2, 0, 2, 0)
             root.setSpacing(0)
 
-            # Top row: album art + track info + session switcher
             top = QHBoxLayout()
             top.setSpacing(13)
 
@@ -333,7 +331,6 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             )
             root.addLayout(top, 2)
 
-            # Progress row
             prog = QHBoxLayout()
             prog.setSpacing(6)
             self._e_pos_lbl = QLabel("0:00")
@@ -364,7 +361,6 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             prog.addWidget(self._e_dur_lbl)
             root.addLayout(prog, 1)
 
-            # Transport controls
             ctrls = QHBoxLayout()
             ctrls.setSpacing(13)
             self._e_shuffle = _FeedbackButton()

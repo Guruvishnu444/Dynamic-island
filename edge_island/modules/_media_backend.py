@@ -82,7 +82,6 @@ class MediaSnapshot:
 
 class MediaBackendMixin:
     def _run_worker(self) -> None:
-        # 1) Try native Python WinRT packages (`winrt-*` then `winsdk`)
         errors: list[str] = []
         for pkg in ("winrt", "winsdk"):
             if self._stop_flag.is_set():
@@ -93,7 +92,7 @@ class MediaBackendMixin:
             if reason:
                 errors.append(f"{pkg}: {reason}")
 
-        # 2) Try long-lived hidden signed powershell.exe helper via WindowsRuntime AsTask
+        # PowerShell can use the Windows Runtime when neither Python binding works.
         if not self._stop_flag.is_set():
             ok, reason = self._run_powershell_helper()
             if ok:
@@ -101,7 +100,6 @@ class MediaBackendMixin:
             if reason:
                 errors.append(f"powershell: {reason}")
 
-        # 3) Fall back cleanly to Win32 media keys + single one-time notice
         self.backend_name = "win32-keys"
         self._backend_detail = "; ".join(errors) if errors else "SMTC unavailable"
         self._smtc_available = False
@@ -152,6 +150,7 @@ class MediaBackendMixin:
 
         loop = asyncio.get_running_loop()
 
+        # WinRT can invoke callbacks outside the worker event loop.
         def _schedule_refresh(*_args) -> None:
             loop.call_soon_threadsafe(lambda: asyncio.create_task(self._refresh_sessions()))
 
@@ -170,7 +169,6 @@ class MediaBackendMixin:
             task.cancel()
         self._art_retry_tasks.clear()
 
-        # Cleanup WinRT handlers
         for sid, toks in list(self._session_tokens.items()):
             sess = self._sessions_by_id.get(sid)
             if sess is not None:

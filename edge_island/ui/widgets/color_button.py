@@ -178,7 +178,6 @@ class PillPreviewWidget(QWidget):
         p.drawPixmap(round(x + 12), round(y + h / 2 - 8), make_pixmap("music", self._accent, 16))
         p.drawPixmap(round(x + w - 78), round(y + h / 2 - 8), make_pixmap("bell", self._alert, 16))
 
-        # Preview text & mode label
         title_font = QFont(self.font())
         title_font.setWeight(QFont.Weight.DemiBold)
         p.setFont(title_font)

@@ -133,7 +133,6 @@ class TimerModule(IslandModule):
                 middle.addWidget(action)
             root.addLayout(middle, 1)
 
-            # Presets row
             self._presets = QWidget()
             presets = QHBoxLayout(self._presets)
             presets.setContentsMargins(0, 0, 0, 0)
