@@ -272,7 +272,7 @@ class FileTrayModule(IslandModule):
         try:
             if Path(path_str).exists():
                 os.startfile(path_str)
-        except Exception:
+        except (OSError, ValueError, NotImplementedError):
             log.warning("Could not open selected tray file")
 
     def _remove_path(self, path_str: str) -> None:
@@ -288,7 +288,7 @@ class FileTrayModule(IslandModule):
             raw = json.loads(self._tray_file.read_text(encoding="utf-8"))
             if isinstance(raw, list):
                 self._paths = [str(x) for x in raw[:MAX_TRAY_ITEMS] if isinstance(x, str)]
-        except Exception:
+        except (OSError, ValueError, RecursionError):
             log.debug("Failed loading file_tray.json", exc_info=True)
 
     def _save(self) -> None:
@@ -299,5 +299,5 @@ class FileTrayModule(IslandModule):
             tmp = self._tray_file.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(self._paths[:MAX_TRAY_ITEMS], indent=2, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, self._tray_file)
-        except Exception:
+        except (OSError, TypeError, ValueError, RecursionError):
             log.debug("Failed saving file_tray.json", exc_info=True)

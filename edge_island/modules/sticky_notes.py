@@ -342,13 +342,13 @@ class StickyNotesModule(IslandModule):
             if not isinstance(raw, list):
                 raise ValueError("notes.json root must be a list")
             self._notes = self._parse_note_list(raw)
-        except Exception:
+        except (OSError, ValueError, RecursionError):
             ts = int(time.time())
             corrupt = self._notes_file.with_name(f"notes.corrupt.{ts}.json")
             try:
                 os.replace(self._notes_file, corrupt)
-            except Exception:
-                pass
+            except OSError:
+                log.debug("Could not move the damaged notes file aside", exc_info=True)
             bak = self._notes_file.with_suffix(".json.bak")
             loaded_bak = False
             if bak.exists():
@@ -357,8 +357,8 @@ class StickyNotesModule(IslandModule):
                     if isinstance(raw_b, list):
                         self._notes = self._parse_note_list(raw_b)
                         loaded_bak = True
-                except Exception:
-                    pass
+                except (OSError, ValueError, RecursionError):
+                    log.debug("Could not load the previous notes backup", exc_info=True)
             if not loaded_bak:
                 self._notes = []
             log.warning("Corrupt notes.json moved to %s (restored_bak=%s)", corrupt.name, loaded_bak)
@@ -404,13 +404,13 @@ class StickyNotesModule(IslandModule):
                 bak = self._notes_file.with_suffix(".json.bak")
                 try:
                     bak.write_bytes(self._notes_file.read_bytes())
-                except Exception:
-                    pass
+                except OSError:
+                    log.debug("Could not back up the previous notes file", exc_info=True)
             tmp = self._notes_file.with_suffix(".json.tmp")
             payload = [asdict(n) for n in self._notes[:MAX_NOTES]]
             tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, self._notes_file)
-        except Exception:
+        except (OSError, TypeError, ValueError, RecursionError):
             log.exception("Failed saving notes.json")
 
     def create_note(
@@ -1101,4 +1101,5 @@ class StickyNotesModule(IslandModule):
             try:
                 self.restore_json(Path(path))
             except Exception as exc:
+                log.debug("Could not restore the notes and their windows", exc_info=True)
                 QMessageBox.warning(self._expanded, "Restore Failed", str(exc))

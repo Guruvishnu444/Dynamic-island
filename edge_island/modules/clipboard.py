@@ -49,7 +49,7 @@ def _is_clipboard_excluded() -> bool:
             if fmt_id and _user32.IsClipboardFormatAvailable(fmt_id):
                 return True
     except Exception:
-        pass
+        log.debug("Windows clipboard format check failed", exc_info=True)
     return False
 
 
@@ -106,8 +106,8 @@ class ClipboardModule(IslandModule):
         if cb is not None:
             try:
                 cb.dataChanged.disconnect(self._on_clipboard_changed)
-            except Exception:
-                pass
+            except (RuntimeError, TypeError):
+                log.debug("Clipboard signal already disconnected", exc_info=True)
         if self.ctx:
             self.ctx.activity_manager.clear_source(self.id)
 
@@ -435,7 +435,7 @@ class ClipboardModule(IslandModule):
                         created_at=float(created),
                     ))
                 self._entries = entries
-        except Exception:
+        except (OSError, ValueError, OverflowError, RecursionError):
             log.debug("Failed loading clipboard history", exc_info=True)
 
     def _save_history(self) -> None:
@@ -455,7 +455,7 @@ class ClipboardModule(IslandModule):
                 for e in self._entries
             ]
             atomic_write_text(self._history_file, json.dumps(serialized, ensure_ascii=False))
-        except Exception:
+        except (OSError, TypeError, ValueError, RecursionError):
             log.debug("Failed saving clipboard history", exc_info=True)
 
     def _is_owned_image(self, image_path: str) -> bool:

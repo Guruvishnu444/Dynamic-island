@@ -291,7 +291,7 @@ class CalendarModule(IslandModule):
                     parsed.append(event)
                     seen.add(event["id"])
             self._events = parsed
-        except Exception as exc:
+        except (OSError, ValueError, TypeError, RecursionError) as exc:
             stamp = int(time.time())
             corrupt = path.with_name(f"calendar_events.corrupt.{stamp}.json")
             try:
