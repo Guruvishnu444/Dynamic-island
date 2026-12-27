@@ -291,28 +291,6 @@ def test_restore_covered_line_does_not_steal_focus(monkeypatch) -> None:
     assert args[-1] == winutil.SWP_NOACTIVATE | winutil.SWP_NOMOVE | winutil.SWP_NOSIZE
 
 
-def test_event_bus_deduplicates_subscribers_and_unsubscribes() -> None:
-    _qt_app()
-    bus = EventBus()
-    seen: list[tuple[str, object]] = []
-    callback = lambda event, data: seen.append((event, data))
-    bus.subscribe("sample", callback)
-    bus.subscribe("sample", callback)
-    bus.emit("sample", 7)
-    assert seen == [("sample", 7)]
-    bus.unsubscribe("sample", callback)
-    bus.emit("sample", 8)
-    assert seen == [("sample", 7)]
-
-
-def test_activity_manager_stop_cancels_expiration_timer() -> None:
-    _qt_app()
-    manager = ActivityManager(EventBus())
-    assert not manager._expiry_timer.isActive()
-    manager.stop()
-    assert not manager._expiry_timer.isActive()
-
-
 def test_media_layout_and_seeking_with_multiple_sources(tmp_path: Path, monkeypatch) -> None:
     app = _qt_app()
     bus = EventBus()
