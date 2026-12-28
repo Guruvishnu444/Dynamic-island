@@ -6,7 +6,6 @@ import base64
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage
-from PySide6.QtWidgets import QApplication
 
 from edge_island.modules.media_art import (
     ArtworkMemoryCache,
@@ -19,15 +18,7 @@ from edge_island.modules.media_art import (
     marquee_offset,
     validate_thumbnail,
 )
-
-
-def _png(image: QImage) -> bytes:
-    data = QByteArray()
-    buffer = QBuffer(data)
-    assert buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    assert image.save(buffer, "PNG")
-    buffer.close()
-    return bytes(data)
+from edge_island.tests.qt_helpers import _png, _qt_app
 
 
 def _jpeg(image: QImage) -> bytes:
@@ -95,8 +86,7 @@ def test_artist_match_marquee_elide_and_bar_easing() -> None:
     assert choose_artist_album_text("Artist", "A very long album", len, 10) == "Artist"
     assert choose_artist_album_text("Artist", "Album", len, 20) == "Artist · Album"
 
-    app = QApplication.instance() or QApplication([])
-    assert app is not None
+    _qt_app()
     metrics = QFontMetrics(QFont("Segoe UI", 10))
     assert elide_text("A very long music title", metrics, 70).endswith("…")
     assert elide_text("Short", metrics, 200) == "Short"

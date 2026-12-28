@@ -7,6 +7,8 @@ import base64
 import json
 import subprocess
 import time
+from collections.abc import Callable, Coroutine
+from contextlib import closing
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -100,6 +102,8 @@ class MediaBackendMixin:
             if reason:
                 errors.append(f"powershell: {reason}")
 
+        if self._stop_flag.is_set():
+            return
         self.backend_name = "win32-keys"
         self._backend_detail = "; ".join(errors) if errors else "SMTC unavailable"
         self._smtc_available = False
@@ -118,20 +122,49 @@ class MediaBackendMixin:
         self._signals.fallback_notice.emit(self._backend_detail)
 
     def _run_winrt_loop(self, pkg: str) -> tuple[bool, str]:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        self._loop = loop
-        self._stop_event = asyncio.Event()
         try:
-            return loop.run_until_complete(self._async_main(pkg))
+            # Drain pending reads and retries before trying another backend.
+            return asyncio.run(self._async_main(pkg))
         except Exception as exc:
             log.debug("Windows media session loop failed", exc_info=True)
             return False, str(exc)
         finally:
-            loop.close()
             self._loop = None
+            self._stop_event = None
+            self._smtc_available = False
+            self._detach_winrt()
+
+    def _queue_winrt(
+        self,
+        loop: asyncio.AbstractEventLoop | None,
+        operation: Callable[..., Coroutine[Any, Any, None]],
+        *args: Any,
+    ) -> None:
+        """Create coroutines on their owning loop, ignoring late Windows callbacks."""
+        if loop is None or loop is not self._loop or self._stop_flag.is_set():
+            return
+
+        async def run() -> None:
+            if loop is self._loop and not self._stop_flag.is_set():
+                try:
+                    await operation(*args)
+                except Exception:
+                    log.debug("Windows media operation %s failed", operation.__name__, exc_info=True)
+
+        def submit() -> None:
+            asyncio.create_task(run())
+
+        try:
+            loop.call_soon_threadsafe(submit)
+        except RuntimeError:
+            log.debug("Media worker closed before the operation could be queued", exc_info=True)
 
     async def _async_main(self, pkg: str) -> tuple[bool, str]:
+        self._stop_event = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        self._loop = loop
+        if self._stop_flag.is_set():
+            return True, ""
         try:
             import importlib
 
@@ -142,17 +175,16 @@ class MediaBackendMixin:
             log.debug("Windows media session manager unavailable", exc_info=True)
             return False, str(exc)
 
+        if self._stop_flag.is_set():
+            return True, ""
         self._winrt_pkg = pkg
         self.backend_name = pkg
         self._backend_detail = "Native WinRT SMTC"
         self._smtc_available = True
         log.info("Media module connected via '%s' SMTC backend", pkg)
 
-        loop = asyncio.get_running_loop()
-
-        # WinRT can invoke callbacks outside the worker event loop.
         def _schedule_refresh(*_args) -> None:
-            loop.call_soon_threadsafe(lambda: asyncio.create_task(self._refresh_sessions()))
+            self._queue_winrt(loop, self._refresh_sessions)
 
         self._mgr_tokens.append(
             ("sessions", self._manager.add_sessions_changed(_schedule_refresh))
@@ -162,11 +194,10 @@ class MediaBackendMixin:
         )
 
         await self._refresh_sessions()
-        assert self._stop_event is not None
         await self._stop_event.wait()
+        return True, ""
 
-        for task in self._art_retry_tasks.values():
-            task.cancel()
+    def _detach_winrt(self) -> None:
         self._art_retry_tasks.clear()
 
         for sid, toks in list(self._session_tokens.items()):
@@ -174,6 +205,8 @@ class MediaBackendMixin:
             if sess is not None:
                 self._detach_session_handlers(sess, toks)
         self._session_tokens.clear()
+        self._sessions_by_id.clear()
+        self._selected_session_id = None
 
         for kind, tok in self._mgr_tokens:
             try:
@@ -184,7 +217,7 @@ class MediaBackendMixin:
             except Exception:
                 log.debug("Could not detach a media session manager handler", exc_info=True)
         self._mgr_tokens.clear()
-        return True, ""
+        self._manager = None
 
     def _run_powershell_helper(self) -> tuple[bool, str]:
         enc = base64.b64encode(_PS_SMTC_HELPER.encode("utf-16-le")).decode("ascii")
@@ -331,13 +364,16 @@ class MediaBackendMixin:
         loop = self._loop
 
         def _on_change(*_args) -> None:
-            loop.call_soon_threadsafe(lambda: asyncio.create_task(self._emit_snapshot()))
+            self._queue_winrt(loop, self._emit_snapshot)
 
-        toks = [
-            ("media", session.add_media_properties_changed(_on_change)),
-            ("playback", session.add_playback_info_changed(_on_change)),
-            ("timeline", session.add_timeline_properties_changed(_on_change)),
-        ]
+        toks = []
+        try:
+            toks.append(("media", session.add_media_properties_changed(_on_change)))
+            toks.append(("playback", session.add_playback_info_changed(_on_change)))
+            toks.append(("timeline", session.add_timeline_properties_changed(_on_change)))
+        except Exception:
+            self._detach_session_handlers(session, toks)
+            raise
         self._session_tokens[sid] = toks
 
     @staticmethod
@@ -362,15 +398,15 @@ class MediaBackendMixin:
             aumid = s.source_app_user_model_id or f"session_{idx}"
             sid = f"{aumid}#{idx}" if aumid in new_map else aumid
             new_map[sid] = s
-            if sid not in self._sessions_by_id:
-                self._attach_session_handlers(sid, s)
 
         for old_sid, old_sess in list(self._sessions_by_id.items()):
-            if old_sid not in new_map:
+            if new_map.get(old_sid) is not old_sess:
                 toks = self._session_tokens.pop(old_sid, [])
                 self._detach_session_handlers(old_sess, toks)
 
         self._sessions_by_id = new_map
+        for sid, session in new_map.items():
+            self._attach_session_handlers(sid, session)
         if self._selected_session_id not in self._sessions_by_id:
             cur = self._manager.get_current_session()
             if cur is not None:
@@ -385,12 +421,26 @@ class MediaBackendMixin:
         await self._emit_snapshot()
 
     async def _emit_snapshot(self) -> None:
+        # WinRT events can overlap while track properties or thumbnails load.
+        self._snapshot_revision += 1
+        revision = self._snapshot_revision
+        if self._stop_flag.is_set():
+            return
         if not self._sessions_by_id or self._selected_session_id not in self._sessions_by_id:
             self._signals.snapshot_ready.emit(MediaSnapshot())
             return
 
         sid = self._selected_session_id
         session = self._sessions_by_id[sid]
+
+        def still_current() -> bool:
+            return (
+                revision == self._snapshot_revision
+                and not self._stop_flag.is_set()
+                and self._selected_session_id == sid
+                and self._sessions_by_id.get(sid) is session
+            )
+
         aumid = session.source_app_user_model_id or sid
         app_name = _friendly_app_name(aumid)
 
@@ -401,6 +451,8 @@ class MediaBackendMixin:
         except Exception:
             log.debug("Could not read track properties", exc_info=True)
             props = None
+        if not still_current():
+            return
 
         status_name = info.playback_status.name if info and info.playback_status else "CLOSED"
         controls = info.controls if info else None
@@ -413,6 +465,8 @@ class MediaBackendMixin:
         art_bytes: Optional[bytes] = None
         if props and props.thumbnail and (title or artist):
             art_bytes = await self._read_thumbnail(props.thumbnail)
+            if not still_current():
+                return
 
         pos_sec = max(0.0, tl.position.total_seconds()) if tl and tl.position else 0.0
         end_sec = max(0.0, tl.end_time.total_seconds()) if tl and tl.end_time else 0.0
@@ -445,20 +499,28 @@ class MediaBackendMixin:
         )
         self._signals.snapshot_ready.emit(snap)
 
-        if props and (title or artist) and art_key not in self._art_retry_tasks:
+        if props and (title or artist) and (sid, art_key) not in self._art_retry_tasks:
             validation = validate_thumbnail(art_bytes) if art_bytes else None
             if validation is None or validation.image is None:
-                task = asyncio.create_task(self._retry_artwork(sid, art_key, snap))
-                self._art_retry_tasks[art_key] = task
+                self._start_artwork_retry(snap)
+
+    def _start_artwork_retry(self, snap: MediaSnapshot, app_icon: QImage | None = None) -> None:
+        key = (snap.session_id, snap.art_key)
+        if (
+            self._stop_flag.is_set()
+            or snap.session_id != self._selected_session_id
+            or key in self._art_retry_tasks
+        ):
+            return
+        self._art_retry_tasks[key] = asyncio.create_task(self._retry_artwork(snap, app_icon))
 
     async def _retry_artwork(
         self,
-        session_id: str,
-        key: ArtworkKey,
-        base_snapshot: MediaSnapshot,
+        snap: MediaSnapshot,
         app_icon: QImage | None = None,
     ) -> None:
         """Re-fetch properties after common browser artwork publication delays."""
+        session_id, key = snap.session_id, snap.art_key
         try:
             retry_started = time.monotonic()
             for retry_at in (0.3, 1.0, 2.5):
@@ -478,66 +540,45 @@ class MediaBackendMixin:
                 title = (props.title or "").strip() if props else ""
                 artist = (props.artist or "").strip() if props else ""
                 album = (props.album_title or "").strip() if props else ""
-                if artwork_key(base_snapshot.app_id, title, artist, album) != key:
+                if artwork_key(snap.app_id, title, artist, album) != key:
                     return
                 if not props or not props.thumbnail:
                     continue
                 image_bytes = await self._read_thumbnail(props.thumbnail)
+                if self._stop_flag.is_set() or self._sessions_by_id.get(session_id) is not session:
+                    return
                 if image_bytes:
                     if validate_thumbnail(image_bytes, app_icon=app_icon).image is None:
                         continue
-                    refreshed = MediaSnapshot(**{
-                        **base_snapshot.__dict__,
-                        "art_bytes": image_bytes,
-                        "updated_mono": time.monotonic(),
-                    })
-                    self._signals.snapshot_ready.emit(refreshed)
+                    self._signals.artwork_ready.emit(session_id, key, image_bytes)
                     return
         finally:
-            self._art_retry_tasks.pop(key, None)
+            self._art_retry_tasks.pop((session_id, key), None)
 
     def _schedule_artwork_retry(self, snap: MediaSnapshot, app_icon: QImage) -> None:
         """Retry browser metadata after rejecting a transient app-icon thumbnail."""
         loop = self._loop
-        if (
-            loop is None
-            or not loop.is_running()
-            or not snap.session_id
-            or not snap.art_key
-            or snap.art_key in self._art_retry_tasks
-        ):
+        if loop is None or not loop.is_running() or not snap.session_id:
             return
-        retry = self._retry_artwork(
-            snap.session_id,
-            snap.art_key,
-            snap,
-            QImage(app_icon),
-        )
         try:
-            self._art_retry_tasks[snap.art_key] = asyncio.run_coroutine_threadsafe(retry, loop)
+            loop.call_soon_threadsafe(self._start_artwork_retry, snap, QImage(app_icon))
         except RuntimeError:
-            retry.close()
             log.debug("Could not schedule a delayed media-art retry", exc_info=True)
 
     async def _read_thumbnail(self, thumb_ref: Any) -> Optional[bytes]:
         import importlib
 
-        streams_mod = importlib.import_module(f"{self._winrt_pkg or 'winrt'}.windows.storage.streams")
-        DataReader = streams_mod.DataReader
-
         try:
-            stream = await thumb_ref.open_read_async()
-            size = int(stream.size)
-            if size <= 0 or size > 5 * 1024 * 1024:
-                stream.close()
-                return None
-            reader = DataReader(stream.get_input_stream_at(0))
-            loaded = await reader.load_async(size)
-            buf = bytearray(loaded)
-            reader.read_bytes(buf)
-            reader.close()
-            stream.close()
-            return bytes(buf)
+            streams = importlib.import_module(f"{self._winrt_pkg or 'winrt'}.windows.storage.streams")
+            with closing(await thumb_ref.open_read_async()) as stream:
+                size = int(stream.size)
+                if size <= 0 or size > 5 * 1024 * 1024:
+                    return None
+                with closing(streams.DataReader(stream.get_input_stream_at(0))) as reader:
+                    loaded = await reader.load_async(size)
+                    buf = bytearray(loaded)
+                    reader.read_bytes(buf)
+                    return bytes(buf)
         except Exception:
             log.debug("Could not read SMTC thumbnail", exc_info=True)
             return None
@@ -552,13 +593,15 @@ class MediaBackendMixin:
                 log.debug("Could not send a media playback command", exc_info=True)
 
     def _dispatch_control(self, action: str, arg: Any = None) -> None:
+        if self._stop_flag.is_set():
+            return
         if self._ps_proc is not None and self._smtc_available:
             self._send_ps_cmd({"cmd": action, "arg": arg})
             return
-        if not self._smtc_available or self._loop is None:
+        if not self._smtc_available:
             self._send_media_vk(action)
             return
-        asyncio.run_coroutine_threadsafe(self._exec_control(action, arg), self._loop)
+        self._queue_winrt(self._loop, self._exec_control, action, arg)
 
     @staticmethod
     def _send_media_vk(action: str) -> None:

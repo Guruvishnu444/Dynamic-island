@@ -7,6 +7,7 @@ import math
 import subprocess
 import threading
 import time
+from dataclasses import replace
 from typing import Any, Optional
 
 from PySide6.QtCore import (
@@ -69,6 +70,7 @@ def _format_duration(seconds: float) -> str:
 
 class _MediaSignals(QObject):
     snapshot_ready = Signal(object)
+    artwork_ready = Signal(str, object, bytes)
     fallback_notice = Signal(str)
 
 
@@ -83,6 +85,7 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
         super().__init__()
         self._signals = _MediaSignals()
         self._signals.snapshot_ready.connect(self._apply_snapshot)
+        self._signals.artwork_ready.connect(self._apply_delayed_artwork)
         self._signals.fallback_notice.connect(self._show_fallback_notice)
 
         self._thread: Optional[threading.Thread] = None
@@ -101,8 +104,9 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
         self._mgr_tokens: list[tuple[str, Any]] = []
 
         self._snapshot = MediaSnapshot()
+        self._snapshot_revision = 0
         self._art_cache = ArtworkMemoryCache(capacity=24)
-        self._art_retry_tasks: dict[ArtworkKey, Any] = {}
+        self._art_retry_tasks: dict[tuple[str, ArtworkKey], asyncio.Task[None]] = {}
         self._app_icon_cache: dict[str, QImage] = {}
         self._icon_provider = QFileIconProvider()
         self._art_source = "placeholder"
@@ -208,10 +212,10 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             self._ps_proc = None
 
         # The worker clears its loop reference as it exits.
-        loop = self._loop
-        if loop and self._stop_event:
+        loop, stop_event = self._loop, self._stop_event
+        if loop and stop_event:
             try:
-                loop.call_soon_threadsafe(self._stop_event.set)
+                loop.call_soon_threadsafe(stop_event.set)
             except RuntimeError:
                 log.debug("Media session loop already closed", exc_info=True)
         if self._thread and self._thread.is_alive():
@@ -419,7 +423,7 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
         return self._expanded
 
     def _show_fallback_notice(self, _detail: str) -> None:
-        if self._fallback_notified or not self.ctx:
+        if self._stop_flag.is_set() or self._fallback_notified or not self.ctx:
             return
         self._fallback_notified = True
         self.ctx.activity_manager.push(
@@ -433,7 +437,26 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             )
         )
 
+    def _apply_delayed_artwork(self, sid: str, key: ArtworkKey, data: bytes) -> None:
+        # A pause, seek, or source change may have arrived while the cover loaded.
+        current = self._snapshot
+        if (
+            self._stop_flag.is_set()
+            or sid != self._selected_session_id
+            or sid != current.session_id
+            or key != current.art_key
+            or self._art_source == "smtc"
+        ):
+            return
+        self._snapshot = replace(current, art_bytes=data)
+        self._update_artwork(self._snapshot)
+        self._sync_cover()
+        if self.ctx:
+            self.ctx.event_bus.emit("media_updated", self._snapshot)
+
     def _apply_snapshot(self, snap: MediaSnapshot) -> None:
+        if self._stop_flag.is_set():
+            return
         track_changed = snap.art_key != self._snapshot.art_key
         previous_progress = self._e_seek.value() if track_changed and self._e_seek else None
         play_state_changed = snap.is_playing != self._snapshot.is_playing
@@ -463,6 +486,21 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
                 self._e_art_old.raise_()
         if self._snapshot.is_playing and not snap.is_playing:
             self._music_fade_until = time.monotonic() + 0.25
+        self._update_artwork(snap)
+        self._snapshot = snap
+        self._sync_ui()
+        if animate_track_change:
+            self._animate_track_change(previous_progress)
+        if play_state_changed and self._animations_enabled() and self._play_fade_animation and self._e_play.isVisible():
+            self._play_fade_animation.stop()
+            self._play_fade_effect.setOpacity(float(self._play_fade_animation.startValue()))
+            self._play_fade_animation.start()
+        self._update_tick_timer()
+
+        if self.ctx:
+            self.ctx.event_bus.emit("media_updated", snap)
+
+    def _update_artwork(self, snap: MediaSnapshot) -> None:
         if snap.art_bytes and snap.art_key:
             icon = self._app_icon_image(snap)
             result = validate_thumbnail(snap.art_bytes, app_icon=icon)
@@ -516,30 +554,27 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
                 snap.title,
             )
 
-        self._snapshot = snap
-        self._sync_ui()
-        if animate_track_change:
-            for effect, animation in (
-                (self._art_fade_effect, self._art_fade_animation),
-                (self._title_fade_effect, self._title_fade_animation),
-                (self._artist_fade_effect, self._artist_fade_animation),
-            ):
-                if effect and animation:
-                    animation.stop()
-                    effect.setOpacity(float(animation.startValue()))
-                    animation.start()
-            for animation in (self._title_slide_animation, self._artist_slide_animation):
-                if animation:
-                    animation.stop()
-                    animation.start()
+    def _animate_track_change(self, previous_progress: int | None) -> None:
+        for effect, animation in (
+            (self._art_fade_effect, self._art_fade_animation),
+            (self._title_fade_effect, self._title_fade_animation),
+            (self._artist_fade_effect, self._artist_fade_animation),
+        ):
+            if effect and animation:
+                animation.stop()
+                effect.setOpacity(float(animation.startValue()))
+                animation.start()
+        for animation in (self._title_slide_animation, self._artist_slide_animation):
+            if animation:
+                animation.stop()
+                animation.start()
         if (
-            animate_track_change
-            and previous_progress is not None
+            previous_progress is not None
             and self._progress_animation is not None
             and self._e_seek is not None
             and not self._seeking
-            and self._animations_enabled()
         ):
+            snap = self._snapshot
             target_progress = (
                 int(max(0.0, min(1.0, snap.position_sec / snap.duration_sec)) * 1000)
                 if snap.duration_sec > 0
@@ -549,14 +584,6 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             self._progress_animation.setStartValue(previous_progress)
             self._progress_animation.setEndValue(target_progress)
             self._progress_animation.start()
-        if play_state_changed and self._animations_enabled() and self._play_fade_animation and self._e_play.isVisible():
-            self._play_fade_animation.stop()
-            self._play_fade_effect.setOpacity(float(self._play_fade_animation.startValue()))
-            self._play_fade_animation.start()
-        self._update_tick_timer()
-
-        if self.ctx:
-            self.ctx.event_bus.emit("media_updated", snap)
 
     def diagnostics_summary(self) -> str:
         """Describe the current artwork source and SMTC thumbnail dimensions."""
@@ -690,9 +717,7 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             self._vinyl_velocity = ease_bar_value(self._vinyl_velocity, target_velocity, elapsed, 0.25)
             self._vinyl_angle = (self._vinyl_angle + self._vinyl_velocity * elapsed) % 360.0
             if vinyl_enabled and self._e_art and self._island_visible:
-                image = self._art_cache.get(self._snapshot.art_key)
-                muted = str(self.ctx.theme.data.get("text_secondary", "currentColor")) if self.ctx else "currentColor"
-                self._set_art_tile(self._e_art, image, 64, 32, muted, vinyl=True)
+                self._sync_cover()
         else:
             self._vinyl_velocity = 0.0
         if not playing:
@@ -706,14 +731,21 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
             self._sync_ui()
             self._update_tick_timer()
 
+    def _sync_cover(self) -> None:
+        if self._e_art is None:
+            return
+        theme = self.ctx.theme.page_data(self.id) if self.ctx else {}
+        muted = str(theme.get("text_secondary", "currentColor"))
+        vinyl = self.settings().get("art_style", "square") == "vinyl"
+        image = self._art_cache.get(self._snapshot.art_key)
+        self._set_art_tile(self._e_art, image, 64, 32 if vinyl else 12, muted, vinyl=vinyl)
+
     def _sync_ui(self) -> None:
         s = self._snapshot
         theme = self.ctx.theme.page_data(self.id) if self.ctx else {}
         fg = str(theme.get("text_primary", "currentColor"))
-        muted = str(theme.get("text_secondary", "currentColor"))
         accent = str(theme.get("accent", "currentColor"))
         track_color = str(theme.get("border", "currentColor"))
-        image = self._art_cache.get(s.art_key)
 
         if self._expanded is not None:
             for button in (
@@ -727,8 +759,7 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
                     button.set_animations_enabled(self._animations_enabled())
             end = self.ctx.theme.page_accents(self.id)[1] if self.ctx else accent
             self._e_seek.set_theme_colors(track_color, accent, end)
-            art_style = str(self.settings().get("art_style", "square"))
-            self._set_art_tile(self._e_art, image, 64, 32 if art_style == "vinyl" else 12, muted, vinyl=art_style == "vinyl")
+            self._sync_cover()
             if self._e_visualizer is not None:
                 self._e_visualizer.end_color = QColor(end)
                 self._e_visualizer.setVisible(bool(s.title) and self._equalizer_enabled())
@@ -830,15 +861,15 @@ class MediaModule(MediaArtworkMixin, MediaBackendMixin, IslandModule):
                 self._updating_session_box = False
 
     def _on_session_selected(self, idx: int) -> None:
-        if self._updating_session_box or idx < 0 or self._e_session_box is None:
+        if self._stop_flag.is_set() or self._updating_session_box or idx < 0 or self._e_session_box is None:
             return
         sid = self._e_session_box.itemData(idx)
         if sid and sid != self._selected_session_id:
             self._selected_session_id = str(sid)
-            if self._ps_proc is not None and self._ps_proc.stdin:
+            if self._ps_proc is not None:
                 self._send_ps_cmd({"cmd": "select", "sid": str(sid)})
-            elif self._loop is not None:
-                asyncio.run_coroutine_threadsafe(self._emit_snapshot(), self._loop)
+            else:
+                self._queue_winrt(self._loop, self._emit_snapshot)
 
     def _begin_seek(self) -> None:
         self._seeking = True
