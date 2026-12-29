@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib.metadata import distribution
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,37 @@ EDGE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = EDGE_DIR.parent
 DIST_DIR = EDGE_DIR / "dist"
 BUILD_DIR = EDGE_DIR / "build"
+
+
+def copy_notices(bundle: Path) -> None:
+    """Ship the project license and dependency notices with every Windows build."""
+    shutil.copyfile(EDGE_DIR / "LICENSE", bundle / "LICENSE.txt")
+    out = bundle / "licenses"
+    shutil.copytree(EDGE_DIR / "packaging" / "licenses", out, dirs_exist_ok=True)
+    shutil.copyfile(Path(sys.base_prefix) / "LICENSE.txt", out / "Python.txt")
+    notices = ["Edge Island uses the following runtime packages.", ""]
+    for requirement in (EDGE_DIR / "requirements.txt").read_text(encoding="utf-8").splitlines():
+        if not requirement.strip() or requirement.startswith("#"):
+            continue
+        name, version = requirement.split("==")
+        dist = distribution(name)
+        if dist.version != version:
+            raise SystemExit(f"Expected {requirement}, found {dist.version}")
+        notices.append(f"{name} {version}   https://pypi.org/project/{name}/{version}/")
+        for file in dist.files or ():
+            if ".dist-info/" not in str(file) or not file.name.lower().startswith(("license", "notice", "copying")):
+                continue
+            dest = out / name / Path(*file.parts[1:])
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(dist.locate_file(file), dest)
+    notices += [
+        "", "Qt, PySide6 and Shiboken are dynamically linked under the GNU LGPL version 3.",
+        "Copyright The Qt Company Ltd. and contributors. See the included LGPL and GPL texts.",
+        "Sources and build instructions for the matching Qt and Qt for Python versions:",
+        "https://download.qt.io/archive/qt/ and https://download.qt.io/archive/QtForPython/",
+        "The shared libraries in _internal may be replaced with compatible modified versions.",
+    ]
+    (out / "ThirdParty.txt").write_text("\n".join(notices) + "\n", encoding="utf-8")
 
 
 def main() -> int:
@@ -40,6 +72,7 @@ def main() -> int:
         return result.returncode
 
     output_dir = DIST_DIR / "EdgeIsland"
+    copy_notices(output_dir)
     shutil.copytree(EDGE_DIR / "themes", output_dir / "themes", dirs_exist_ok=True)
     shutil.copy2(EDGE_DIR / "packaging" / "EdgeIsland.ico", output_dir / "EdgeIsland.ico")
     modules_out = output_dir / "modules"
